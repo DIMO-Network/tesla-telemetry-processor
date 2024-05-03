@@ -1,0 +1,44 @@
+replicaCount: 3
+image:
+  repository: dimozone/tesla-telemetry-processor
+  pullPolicy: IfNotPresent
+  tag: 0.1.1
+env:
+  ENVIRONMENT: prod
+  KAFKA_BROKERS: kafka-prod-dimo-kafka-kafka-brokers:9092
+  DEVICES_API_GRPC_ADDR: devices-api-prod:8086
+  MQTT_BROKER: streamr-node.p2p:1883
+ingress:
+  enabled: false
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/auth-tls-secret: ingress/cf-origin-ca
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: 'on'
+    nginx.ingress.kubernetes.io/enable-cors: 'true'
+    nginx.ingress.kubernetes.io/cors-allow-origin: https://app.dimo.zone
+    external-dns.alpha.kubernetes.io/hostname: tesla-telemetry-processor.dimo.zone
+  hosts:
+    - host: tesla-telemetry-processor.dimo.zone
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+resources:
+  limits:
+    cpu: 1
+    memory: 1024Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podDisruptionBudget:
+  minAvailable: 1
+kafka:
+  clusterName: kafka-prod-dimo-kafka

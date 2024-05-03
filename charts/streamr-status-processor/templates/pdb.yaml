@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  namespace: {{ .Release.Namespace }}
+  name: {{ include "tesla-telemetry-processor.fullname" . }}
+  labels:
+    {{- include "tesla-telemetry-processor.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+    {{- include "tesla-telemetry-processor.selectorLabels" . | nindent 6 }}
+{{ toYaml .Values.podDisruptionBudget | indent 2 }}
