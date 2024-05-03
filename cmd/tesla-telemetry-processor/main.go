@@ -11,7 +11,10 @@ import (
 	"github.com/DIMO-Network/shared"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
 	"github.com/burdiyan/kafkautil"
+	"github.com/gofiber/adaptor/v2"
+	"github.com/gofiber/fiber/v2"
 	"github.com/lovoo/goka"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
 	"github.com/teslamotors/fleet-telemetry/protos"
 	"google.golang.org/protobuf/proto"
@@ -60,6 +63,8 @@ func main() {
 		),
 	)
 
+	go serveMonitoring(settings.MonPort, &logger)
+
 	processor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), group, goka.WithHasher(kafkautil.MurmurHasher))
 	if err != nil {
 		logger.Fatal().Err(err).Msg("Couldn't create Goka processor.")
@@ -79,4 +84,17 @@ func (TeslaTelemetryCodec) Encode(value any) ([]byte, error) {
 func (TeslaTelemetryCodec) Decode(data []byte) (any, error) {
 	var value protos.Payload
 	return &value, proto.Unmarshal(data, &value)
+}
+
+func serveMonitoring(port string, logger *zerolog.Logger) {
+	logger.Info().Str("port", port).Msg("Starting monitoring web server.")
+
+	monApp := fiber.New(fiber.Config{DisableStartupMessage: true})
+
+	monApp.Get("/", func(c *fiber.Ctx) error { return nil })
+	monApp.Get("/metrics", adaptor.HTTPHandler(promhttp.Handler()))
+
+	if err := monApp.Listen(":" + port); err != nil {
+		logger.Fatal().Err(err).Str("port", port).Msg("Failed to start monitoring web server.")
+	}
 }
