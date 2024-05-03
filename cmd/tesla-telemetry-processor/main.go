@@ -93,9 +93,8 @@ func main() {
 		goka.Output(goka.Stream(settings.TeslaMappingTopic), &shared.JSONCodec[shared.CloudEvent[userDeviceIDData]]{}),
 	)
 
-	// Keyed by VIN.
-	telemetryGroup := goka.DefineGroup(
-		goka.Group(settings.TeslaTelemetryGroup),
+	mappingGroup := goka.DefineGroup(
+		goka.Group(settings.TeslaMappingGroup),
 		goka.Persist(&shared.JSONCodec[shared.CloudEvent[userDeviceIDsData]]{}),
 		goka.Input(
 			goka.Stream(settings.TeslaMappingTopic),
@@ -122,6 +121,12 @@ func main() {
 				}
 			},
 		),
+	)
+
+	// Keyed by VIN.
+	telemetryGroup := goka.DefineGroup(
+		goka.Group(settings.TeslaTelemetryGroup),
+		goka.Join(goka.GroupTable(mappingGroup.Group()), &shared.JSONCodec[shared.CloudEvent[userDeviceIDsData]]{}),
 		goka.Input(
 			goka.Stream(settings.TeslaTelemetryTopic),
 			&TeslaTelemetryCodec{},
@@ -129,7 +134,7 @@ func main() {
 				payload := msg.(*protos.Payload)
 				fmt.Printf("VIN %s, Time %s", payload.Vin, payload.CreatedAt.AsTime())
 
-				v := ctx.Value()
+				v := ctx.Join(goka.GroupTable(mappingGroup.Group()))
 				if v == nil {
 					fmt.Printf("VIN unknown to us")
 					return
@@ -160,6 +165,11 @@ func main() {
 		logger.Fatal().Err(err).Msg("Couldn't create Goka processor.")
 	}
 
+	mappingProcessor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), mappingGroup, goka.WithHasher(kafkautil.MurmurHasher))
+	if err != nil {
+		logger.Fatal().Err(err).Msg("Couldn't create Goka processor.")
+	}
+
 	telemetryProcessor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), telemetryGroup, goka.WithHasher(kafkautil.MurmurHasher))
 	if err != nil {
 		logger.Fatal().Err(err).Msg("Couldn't create Goka processor.")
@@ -167,6 +177,12 @@ func main() {
 
 	go func() {
 		if err := eventProcessor.Run(ctx); err != nil {
+			logger.Fatal().Err(err).Msg("Error running processor.")
+		}
+	}()
+
+	go func() {
+		if err := mappingProcessor.Run(ctx); err != nil {
 			logger.Fatal().Err(err).Msg("Error running processor.")
 		}
 	}()

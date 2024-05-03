@@ -9,6 +9,7 @@ type Settings struct {
 	EventGroup string `yaml:"EVENT_GROUP"`
 	EventTopic string `yaml:"EVENT_TOPIC"`
 
+	TeslaMappingGroup string `yaml:"TESLA_MAPPING_GROUP"`
 	TeslaMappingTopic string `yaml:"TESLA_MAPPING_TOPIC"`
 
 	TeslaIntegrationID  string `yaml:"TESLA_INTEGRATION_ID"`
