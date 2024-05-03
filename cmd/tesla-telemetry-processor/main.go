@@ -56,7 +56,7 @@ func main() {
 						odom, _ := strconv.ParseFloat(odomStr, 64)
 						fmt.Printf("Got odometer %f.", odom)
 					default:
-						fmt.Printf("Got another signal %#+v", d.Value)
+						fmt.Printf("Got another signal %s.", d.Key)
 					}
 				}
 			},
