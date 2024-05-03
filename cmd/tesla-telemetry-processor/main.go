@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,6 +21,8 @@ import (
 	"github.com/teslamotors/fleet-telemetry/protos"
 	"google.golang.org/protobuf/proto"
 )
+
+const integrationCreateEventType = "com.dimo.zone.device.integration.create"
 
 func main() {
 	ctx := context.Background()
@@ -38,8 +42,85 @@ func main() {
 	}
 	zerolog.SetGlobalLevel(logLevel)
 
-	group := goka.DefineGroup(
+	type IntegrationEvent struct {
+		Device struct {
+			ID  string `json:"id"`
+			VIN string `json:"vin"`
+		}
+		Integration struct {
+			ID string `json:"id"`
+		}
+	}
+
+	type userDeviceIDData struct {
+		UserDeviceID string `json:"userDeviceId"`
+	}
+
+	type userDeviceIDsData struct {
+		UserDeviceIDs []string `json:"userDeviceIds"`
+	}
+
+	// No useful key.
+	eventGroup := goka.DefineGroup(
+		goka.Group(settings.EventGroup),
+		goka.Input(
+			goka.Stream(settings.EventTopic),
+			&shared.JSONCodec[shared.CloudEvent[IntegrationEvent]]{},
+			func(ctx goka.Context, msg any) {
+				event := msg.(*shared.CloudEvent[json.RawMessage])
+
+				if event.Type != integrationCreateEventType {
+					return
+				}
+
+				var ie IntegrationEvent
+				err := json.Unmarshal(event.Data, &ie)
+				if err != nil {
+					return
+				}
+
+				if ie.Integration.ID != settings.TeslaIntegrationID {
+					return
+				}
+
+				ctx.Emit(goka.Stream(settings.TeslaMappingTopic), ie.Device.VIN, &shared.CloudEvent[userDeviceIDData]{
+					Data: userDeviceIDData{
+						UserDeviceID: ie.Device.ID,
+					},
+				})
+			},
+		),
+		goka.Output(goka.Stream(settings.TeslaMappingTopic), &shared.JSONCodec[shared.CloudEvent[userDeviceIDData]]{}),
+	)
+
+	// Keyed by VIN.
+	telemetryGroup := goka.DefineGroup(
 		goka.Group(settings.TeslaTelemetryGroup),
+		goka.Persist(&shared.JSONCodec[shared.CloudEvent[userDeviceIDsData]]{}),
+		goka.Input(
+			goka.Stream(settings.TeslaMappingTopic),
+			&shared.JSONCodec[shared.CloudEvent[userDeviceIDData]]{},
+			func(ctx goka.Context, msg any) {
+				event := msg.(*shared.CloudEvent[userDeviceIDData])
+
+				v := ctx.Value()
+				var tableEvent *shared.CloudEvent[userDeviceIDsData]
+				if v == nil {
+					tableEvent = &shared.CloudEvent[userDeviceIDsData]{
+						Data: userDeviceIDsData{
+							UserDeviceIDs: []string{},
+						},
+					}
+				} else {
+					tableEvent = v.(*shared.CloudEvent[userDeviceIDsData])
+				}
+
+				if !slices.Contains(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID) {
+					tableEvent.Data.UserDeviceIDs = append(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID)
+					ctx.SetValue(tableEvent)
+				}
+			},
+		),
 		goka.Input(
 			goka.Stream(settings.TeslaTelemetryTopic),
 			&TeslaTelemetryCodec{},
@@ -63,16 +144,29 @@ func main() {
 		),
 	)
 
-	go serveMonitoring(settings.MonPort, &logger)
-
-	processor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), group, goka.WithHasher(kafkautil.MurmurHasher))
+	eventProcessor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), eventGroup, goka.WithHasher(kafkautil.MurmurHasher))
 	if err != nil {
 		logger.Fatal().Err(err).Msg("Couldn't create Goka processor.")
 	}
 
-	if err := processor.Run(ctx); err != nil {
-		logger.Fatal().Err(err).Msg("Error running processor.")
+	telemetryProcessor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), telemetryGroup, goka.WithHasher(kafkautil.MurmurHasher))
+	if err != nil {
+		logger.Fatal().Err(err).Msg("Couldn't create Goka processor.")
 	}
+
+	go func() {
+		if err := eventProcessor.Run(ctx); err != nil {
+			logger.Fatal().Err(err).Msg("Error running processor.")
+		}
+	}()
+
+	go func() {
+		if err := telemetryProcessor.Run(ctx); err != nil {
+			logger.Fatal().Err(err).Msg("Error running processor.")
+		}
+	}()
+
+	serveMonitoring(settings.MonPort, &logger)
 }
 
 type TeslaTelemetryCodec struct{}

@@ -6,6 +6,11 @@ type Settings struct {
 	LogLevel     string `yaml:"LOG_LEVEL"`
 	KafkaBrokers string `yaml:"KAFKA_BROKERS"`
 
+	EventGroup string `yaml:"EVENT_GROUP"`
+	EventTopic string `yaml:"EVENT_TOPIC"`
+
+	TeslaMappingTopic string `yaml:"TESLA_MAPPING_TOPIC"`
+
 	TeslaIntegrationID  string `yaml:"TESLA_INTEGRATION_ID"`
 	TeslaTelemetryGroup string `yaml:"TESLA_TELEMETRY_GROUP"`
 	TeslaTelemetryTopic string `yaml:"TESLA_TELEMETRY_TOPIC"`
