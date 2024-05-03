@@ -25,6 +25,7 @@ env:
   MON_PORT: '8888'
   LOG_LEVEL: info
   KAFKA_BROKERS: kafka-dev-dimo-kafka-kafka-brokers:9092
+  EVENT_GROUP: tesla-telemetry-processor-event-listener
   TESLA_TELEMETRY_TOPIC: topic.device.integration.ingest.tesla_V
   TESLA_TELEMETRY_GROUP: tesla-telemetry-processor
   TESLA_INTEGRATION_ID: 26A5Dk3vvvQutjSyF0Jka2DP5lg
