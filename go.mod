@@ -65,7 +65,7 @@ require (
 require (
 	github.com/burdiyan/kafkautil v0.0.0-20240215092415-7e6d3d0fc870
 	github.com/gofiber/adaptor/v2 v2.2.1
-	github.com/gofiber/fiber/v2 v2.52.0
+	github.com/gofiber/fiber/v2 v2.52.1
 	github.com/lovoo/goka v1.1.11
 	github.com/prometheus/client_golang v1.18.0
 	google.golang.org/protobuf v1.33.0
