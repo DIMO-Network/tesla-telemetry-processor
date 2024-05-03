@@ -65,7 +65,7 @@ func main() {
 		goka.Group(settings.EventGroup),
 		goka.Input(
 			goka.Stream(settings.EventTopic),
-			&shared.JSONCodec[shared.CloudEvent[IntegrationEvent]]{},
+			&shared.JSONCodec[shared.CloudEvent[json.RawMessage]]{},
 			func(ctx goka.Context, msg any) {
 				event := msg.(*shared.CloudEvent[json.RawMessage])
 
