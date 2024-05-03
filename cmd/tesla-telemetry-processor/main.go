@@ -28,7 +28,7 @@ func main() {
 	ctx := context.Background()
 	logger := zerolog.New(os.Stdout).With().
 		Timestamp().
-		Str("app", "streamr-status-processor").
+		Str("app", "tesla-telemetry-processor").
 		Logger()
 
 	settings, err := shared.LoadConfig[config.Settings]("settings.yaml")
@@ -122,6 +122,8 @@ func main() {
 			},
 		),
 	)
+
+	logger.Info().Msgf("Reading telemetry payloads from topic %s.", settings.TeslaTelemetryTopic)
 
 	// Keyed by VIN.
 	telemetryGroup := goka.DefineGroup(
