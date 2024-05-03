@@ -42,7 +42,7 @@ func main() {
 		goka.Group(settings.TeslaTelemetryGroup),
 		goka.Input(
 			goka.Stream(settings.TeslaTelemetryTopic),
-			TeslaTelemetryCodec{},
+			&TeslaTelemetryCodec{},
 			func(ctx goka.Context, msg any) {
 				payload := msg.(*protos.Payload)
 				fmt.Printf("VIN %s, Time %s", payload.Vin, payload.CreatedAt.AsTime())
