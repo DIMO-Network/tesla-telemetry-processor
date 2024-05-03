@@ -26,6 +26,7 @@ env:
   LOG_LEVEL: info
   KAFKA_BROKERS: kafka-dev-dimo-kafka-kafka-brokers:9092
   EVENT_GROUP: tesla-telemetry-processor-event-listener
+  EVENT_TOPIC: topic.event
   TESLA_MAPPING_TOPIC: topic.device.integration.mapping.tesla
   TESLA_TELEMETRY_TOPIC: topic.device.integration.ingest.tesla_V
   TESLA_TELEMETRY_GROUP: tesla-telemetry-processor
