@@ -117,6 +117,7 @@ func main() {
 
 				if !slices.Contains(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID) {
 					tableEvent.Data.UserDeviceIDs = append(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID)
+					logger.Info().Str("userDeviceId", event.Data.UserDeviceID).Msgf("Mapping VIN %s to user device.", ctx.Key())
 					ctx.SetValue(tableEvent)
 				}
 			},
