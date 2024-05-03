@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: dimozone/tesla-telemetry-processor
   pullPolicy: IfNotPresent
-  tag: 0358d6b
+  tag: 7eee305
 imagePullSecrets: []
 nameOverride: ''
 fullnameOverride: ''
@@ -95,20 +95,20 @@ podDisruptionBudget:
 kafka:
   clusterName: kafka-dev-dimo-kafka
   topics:
-  - name: topic.device.integration.mapping.tesla
-    config:
-      segment.ms: '3600000'
-      compression.type: producer
-      cleanup.policy: compact,delete
-      min.compaction.lag.ms: '3600000'
-  - name: tesla-telemetry-processor-group
-    config:
-      segment.ms: '3600000'
-      compression.type: producer
-      cleanup.policy: compact
-      min.compaction.lag.ms: '3600000'
-      min.cleanable.dirty.ratio: '0.01'
-      delete.retention.ms: '3600000'
+    - name: topic.device.integration.mapping.tesla
+      config:
+        segment.ms: '3600000'
+        compression.type: producer
+        cleanup.policy: compact,delete
+        min.compaction.lag.ms: '3600000'
+    - name: tesla-telemetry-processor-group
+      config:
+        segment.ms: '3600000'
+        compression.type: producer
+        cleanup.policy: compact
+        min.compaction.lag.ms: '3600000'
+        min.cleanable.dirty.ratio: '0.01'
+        delete.retention.ms: '3600000'
 serviceMonitor:
   enabled: true
   path: /metrics
