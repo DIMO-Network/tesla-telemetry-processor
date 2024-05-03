@@ -101,7 +101,7 @@ kafka:
         compression.type: producer
         cleanup.policy: compact,delete
         min.compaction.lag.ms: '3600000'
-    - name: tesla-telemetry-processor-group
+    - name: tesla-telemetry-processor-table
       config:
         segment.ms: '3600000'
         compression.type: producer
