@@ -133,8 +133,9 @@ func main() {
 			goka.Stream(settings.TeslaTelemetryTopic),
 			&TeslaTelemetryCodec{},
 			func(ctx goka.Context, msg any) {
+				fmt.Println("Why isn't it working xff")
 				payload := msg.(*protos.Payload)
-				fmt.Printf("VIN %s, Time %s", payload.Vin, payload.CreatedAt.AsTime())
+				fmt.Printf("VIN %s, Time %s\n", payload.Vin, payload.CreatedAt.AsTime())
 
 				v := ctx.Join(goka.GroupTable(mappingGroup.Group()))
 				if v == nil {
@@ -143,19 +144,19 @@ func main() {
 				}
 
 				event := v.(*shared.CloudEvent[userDeviceIDsData])
-				fmt.Printf("VIN known to us. Maps to devices %s", event.Data.UserDeviceIDs)
+				fmt.Printf("VIN known to us. Maps to devices %s\n", event.Data.UserDeviceIDs)
 
 				for _, d := range payload.Data {
 					switch d.Key {
 					case protos.Field_Location:
 						loc := d.Value.GetLocationValue()
-						fmt.Printf("Got location (%f, %f).", loc.Latitude, loc.Longitude)
+						fmt.Printf("Got location (%f, %f).\n", loc.Latitude, loc.Longitude)
 					case protos.Field_Odometer:
 						odomStr := d.Value.GetStringValue()
 						odom, _ := strconv.ParseFloat(odomStr, 64)
-						fmt.Printf("Got odometer %f.", odom)
+						fmt.Printf("Got odometer %f.\n", odom)
 					default:
-						fmt.Printf("Got another signal %s.", d.Key)
+						fmt.Printf("Got another signal %s.\n", d.Key)
 					}
 				}
 			},
@@ -205,6 +206,7 @@ func (TeslaTelemetryCodec) Encode(value any) ([]byte, error) {
 }
 
 func (TeslaTelemetryCodec) Decode(data []byte) (any, error) {
+	fmt.Println("Decoding xdd")
 	var value protos.Payload
 	return &value, proto.Unmarshal(data, &value)
 }
