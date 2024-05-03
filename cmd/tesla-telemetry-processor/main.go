@@ -127,6 +127,16 @@ func main() {
 			func(ctx goka.Context, msg any) {
 				payload := msg.(*protos.Payload)
 				fmt.Printf("VIN %s, Time %s", payload.Vin, payload.CreatedAt.AsTime())
+
+				v := ctx.Value()
+				if v == nil {
+					fmt.Printf("VIN unknown to us")
+					return
+				}
+
+				event := v.(*shared.CloudEvent[userDeviceIDsData])
+				fmt.Printf("VIN known to us. Maps to devices %s", event.Data.UserDeviceIDs)
+
 				for _, d := range payload.Data {
 					switch d.Key {
 					case protos.Field_Location:
