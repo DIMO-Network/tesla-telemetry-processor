@@ -93,6 +93,8 @@ func main() {
 		goka.Output(goka.Stream(settings.TeslaMappingTopic), &shared.JSONCodec[shared.CloudEvent[userDeviceIDData]]{}),
 	)
 
+	logger.Info().Msgf("Group %s reading cluster events from topic %s.", settings.EventGroup, settings.TeslaMappingTopic)
+
 	mappingGroup := goka.DefineGroup(
 		goka.Group(settings.TeslaMappingGroup),
 		goka.Persist(&shared.JSONCodec[shared.CloudEvent[userDeviceIDsData]]{}),
@@ -123,7 +125,7 @@ func main() {
 		),
 	)
 
-	logger.Info().Msgf("Reading telemetry payloads from topic %s.", settings.TeslaTelemetryTopic)
+	logger.Info().Msgf("Group %s reading new VIN-to-userDeviceId mappings from topic %s.", settings.TeslaMappingGroup, settings.TeslaMappingTopic)
 
 	// Keyed by VIN.
 	telemetryGroup := goka.DefineGroup(
@@ -133,9 +135,8 @@ func main() {
 			goka.Stream(settings.TeslaTelemetryTopic),
 			&TeslaTelemetryCodec{},
 			func(ctx goka.Context, msg any) {
-				fmt.Println("Why isn't it working xff")
 				payload := msg.(*protos.Payload)
-				fmt.Printf("VIN %s, Time %s\n", payload.Vin, payload.CreatedAt.AsTime())
+				fmt.Printf("VIN %s, Time %s, Key %q\n", payload.Vin, payload.CreatedAt.AsTime(), ctx.Key())
 
 				v := ctx.Join(goka.GroupTable(mappingGroup.Group()))
 				if v == nil {
@@ -162,6 +163,8 @@ func main() {
 			},
 		),
 	)
+
+	logger.Info().Msgf("Group %s reading telemetry payloads from topic %s.", settings.TeslaTelemetryGroup, settings.TeslaTelemetryTopic)
 
 	eventProcessor, err := goka.NewProcessor(strings.Split(settings.KafkaBrokers, ","), eventGroup, goka.WithHasher(kafkautil.MurmurHasher))
 	if err != nil {
@@ -206,7 +209,6 @@ func (TeslaTelemetryCodec) Encode(value any) ([]byte, error) {
 }
 
 func (TeslaTelemetryCodec) Decode(data []byte) (any, error) {
-	fmt.Println("Decoding xdd")
 	var value protos.Payload
 	return &value, proto.Unmarshal(data, &value)
 }
