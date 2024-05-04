@@ -184,12 +184,15 @@ func main() {
 					},
 				}
 
+				processed := 0
+
 				for _, d := range payload.Data {
 					switch d.Key {
 					case protos.Field_Location:
 						loc := d.Value.GetLocationValue()
 						out.Data.Latitude = &loc.Latitude
 						out.Data.Longitude = &loc.Longitude
+						processed++
 					case protos.Field_Odometer:
 						odomStr := d.Value.GetStringValue()
 						odom, err := strconv.ParseFloat(odomStr, 64)
@@ -198,6 +201,7 @@ func main() {
 							continue
 						}
 						out.Data.Odometer = &odom
+						processed++
 					case protos.Field_Soc:
 						socStr := d.Value.GetStringValue()
 						soc, err := strconv.ParseFloat(socStr, 64)
@@ -206,6 +210,7 @@ func main() {
 							continue
 						}
 						out.Data.SOC = Ref(soc / 100)
+						processed++
 					case protos.Field_EstBatteryRange:
 						rangeMiStr := d.Value.GetStringValue()
 						rangeMi, err := strconv.ParseFloat(rangeMiStr, 64)
@@ -214,6 +219,7 @@ func main() {
 							continue
 						}
 						out.Data.Range = Ref(miToKmFactor * rangeMi)
+						processed++
 					case protos.Field_VehicleSpeed:
 						speedMPHStr := d.Value.GetStringValue()
 						speedMPH, err := strconv.ParseFloat(speedMPHStr, 64)
@@ -222,9 +228,15 @@ func main() {
 							continue
 						}
 						out.Data.Speed = Ref(miToKmFactor * speedMPH)
+						processed++
 					default:
 						logger.Warn().Msgf("Got an unexpected field %s.", d.Key)
 					}
+				}
+
+				if processed == 0 {
+					// We didn't translate anything.
+					return
 				}
 
 				for _, userDeviceID := range event.Data.UserDeviceIDs {
