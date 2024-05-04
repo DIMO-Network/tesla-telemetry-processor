@@ -23,6 +23,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const miToKmFactor = 1.609344
+
 const integrationCreateEventType = "com.dimo.zone.device.integration.create"
 
 func main() {
@@ -180,6 +182,22 @@ func main() {
 							continue
 						}
 						out.Data.SOC = Ref(soc / 100)
+					case protos.Field_EstBatteryRange:
+						rangeMiStr := d.Value.GetStringValue()
+						rangeMi, err := strconv.ParseFloat(rangeMiStr, 64)
+						if err != nil {
+							logger.Err(err).Msgf("Error parsing estimated battery range value %q.", rangeMiStr)
+							continue
+						}
+						out.Data.Range = Ref(miToKmFactor * rangeMi)
+					case protos.Field_VehicleSpeed:
+						speedMPHStr := d.Value.GetStringValue()
+						speedMPH, err := strconv.ParseFloat(speedMPHStr, 64)
+						if err != nil {
+							logger.Err(err).Msgf("Error parsing speed value %q.", speedMPHStr)
+							continue
+						}
+						out.Data.Speed = Ref(miToKmFactor * speedMPH)
 					default:
 						logger.Warn().Msgf("Got an unexpected field %s.", d.Key)
 					}
