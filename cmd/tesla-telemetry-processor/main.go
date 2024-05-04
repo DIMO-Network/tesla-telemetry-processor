@@ -26,6 +26,7 @@ import (
 const miToKmFactor = 1.609344
 
 const integrationCreateEventType = "com.dimo.zone.device.integration.create"
+const integrationDeleteEventType = "com.dimo.zone.device.integration.delete"
 
 func main() {
 	ctx := context.Background()
@@ -57,6 +58,7 @@ func main() {
 
 	type userDeviceIDData struct {
 		UserDeviceID string `json:"userDeviceId"`
+		Type         string `json:"type"`
 	}
 
 	type userDeviceIDsData struct {
@@ -72,7 +74,7 @@ func main() {
 			func(ctx goka.Context, msg any) {
 				event := msg.(*shared.CloudEvent[json.RawMessage])
 
-				if event.Type != integrationCreateEventType {
+				if event.Type != integrationCreateEventType && event.Type != integrationDeleteEventType {
 					return
 				}
 
@@ -86,9 +88,15 @@ func main() {
 					return
 				}
 
+				modifyType := "Add"
+				if event.Type == integrationDeleteEventType {
+					modifyType = "Remove"
+				}
+
 				ctx.Emit(goka.Stream(settings.TeslaMappingTopic), ie.Device.VIN, &shared.CloudEvent[userDeviceIDData]{
 					Data: userDeviceIDData{
 						UserDeviceID: ie.Device.ID,
+						Type:         modifyType,
 					},
 				})
 			},
@@ -119,10 +127,26 @@ func main() {
 					tableEvent = v.(*shared.CloudEvent[userDeviceIDsData])
 				}
 
-				if !slices.Contains(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID) {
-					tableEvent.Data.UserDeviceIDs = append(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID)
-					logger.Info().Str("userDeviceId", event.Data.UserDeviceID).Msgf("Mapping VIN %s to user device.", ctx.Key())
-					ctx.SetValue(tableEvent)
+				if event.Data.Type == "Remove" {
+					if slices.Contains(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID) {
+						logger.Info().Str("userDeviceId", event.Data.UserDeviceID).Msgf("Un-mapping VIN %s from user device.", ctx.Key())
+
+						tableEvent.Data.UserDeviceIDs = slices.DeleteFunc(tableEvent.Data.UserDeviceIDs, func(s string) bool {
+							return s == event.Data.UserDeviceID
+						})
+
+						if len(tableEvent.Data.UserDeviceIDs) == 0 {
+							ctx.Delete()
+						} else {
+							ctx.SetValue(tableEvent)
+						}
+					}
+				} else {
+					if !slices.Contains(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID) {
+						tableEvent.Data.UserDeviceIDs = append(tableEvent.Data.UserDeviceIDs, event.Data.UserDeviceID)
+						logger.Info().Str("userDeviceId", event.Data.UserDeviceID).Msgf("Mapping VIN %s to user device.", ctx.Key())
+						ctx.SetValue(tableEvent)
+					}
 				}
 			},
 		),
