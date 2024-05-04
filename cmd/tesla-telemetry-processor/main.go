@@ -93,7 +93,7 @@ func main() {
 		goka.Output(goka.Stream(settings.TeslaMappingTopic), &shared.JSONCodec[shared.CloudEvent[userDeviceIDData]]{}),
 	)
 
-	logger.Info().Msgf("Group %s reading cluster events from topic %s.", settings.EventGroup, settings.TeslaMappingTopic)
+	logger.Info().Msgf("Group %s reading cluster events from topic %s.", settings.EventGroup, settings.EventTopic)
 
 	mappingGroup := goka.DefineGroup(
 		goka.Group(settings.TeslaMappingGroup),
