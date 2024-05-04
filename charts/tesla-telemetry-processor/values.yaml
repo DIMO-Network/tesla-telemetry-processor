@@ -32,6 +32,7 @@ env:
   TESLA_TELEMETRY_GROUP: tesla-telemetry-processor
   TESLA_INTEGRATION_ID: 26A5Dk3vvvQutjSyF0Jka2DP5lg
   TESLA_MAPPING_GROUP: tesla-telemetry-processor-mapping
+  DEVICE_STATUS_TOPIC: topic.device.status
 service:
   type: ClusterIP
   ports:

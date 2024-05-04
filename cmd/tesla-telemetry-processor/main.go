@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DIMO-Network/shared"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
@@ -18,6 +18,7 @@ import (
 	"github.com/lovoo/goka"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
+	"github.com/segmentio/ksuid"
 	"github.com/teslamotors/fleet-telemetry/protos"
 	"google.golang.org/protobuf/proto"
 )
@@ -136,32 +137,61 @@ func main() {
 			&TeslaTelemetryCodec{},
 			func(ctx goka.Context, msg any) {
 				payload := msg.(*protos.Payload)
-				fmt.Printf("VIN %s, Time %s, Key %q\n", payload.Vin, payload.CreatedAt.AsTime(), ctx.Key())
 
 				v := ctx.Join(goka.GroupTable(mappingGroup.Group()))
 				if v == nil {
-					fmt.Printf("VIN unknown to us")
+					logger.Warn().Msgf("No mapping found for VIN %s.", payload.Vin)
 					return
 				}
 
 				event := v.(*shared.CloudEvent[userDeviceIDsData])
-				fmt.Printf("VIN known to us. Maps to devices %s\n", event.Data.UserDeviceIDs)
+
+				out := &shared.CloudEvent[Status]{
+					ID:          ksuid.New().String(),
+					Source:      "dimo/integration/" + settings.TeslaIntegrationID,
+					SpecVersion: "1.0",
+					Subject:     "",
+					Time:        time.Now(),
+					Type:        "zone.dimo.device.status.update",
+					Data: Status{
+						Timestamp: payload.CreatedAt.AsTime(),
+					},
+				}
 
 				for _, d := range payload.Data {
 					switch d.Key {
 					case protos.Field_Location:
 						loc := d.Value.GetLocationValue()
-						fmt.Printf("Got location (%f, %f).\n", loc.Latitude, loc.Longitude)
+						out.Data.Latitude = &loc.Latitude
+						out.Data.Longitude = &loc.Longitude
 					case protos.Field_Odometer:
 						odomStr := d.Value.GetStringValue()
-						odom, _ := strconv.ParseFloat(odomStr, 64)
-						fmt.Printf("Got odometer %f.\n", odom)
+						odom, err := strconv.ParseFloat(odomStr, 64)
+						if err != nil {
+							logger.Err(err).Msgf("Error parsing odometer value %q.", odomStr)
+							continue
+						}
+						out.Data.Odometer = &odom
+					case protos.Field_Soc:
+						socStr := d.Value.GetStringValue()
+						soc, err := strconv.ParseFloat(socStr, 64)
+						if err != nil {
+							logger.Err(err).Msgf("Error parsing state of charge value %q.", socStr)
+							continue
+						}
+						out.Data.SOC = Ref(soc / 100)
 					default:
-						fmt.Printf("Got another signal %s.\n", d.Key)
+						logger.Warn().Msgf("Got an unexpected field %s.", d.Key)
 					}
+				}
+
+				for _, userDeviceID := range event.Data.UserDeviceIDs {
+					out.Subject = userDeviceID
+					ctx.Emit(goka.Stream(settings.DeviceStatusTopic), userDeviceID, out)
 				}
 			},
 		),
+		goka.Output(goka.Stream(settings.DeviceStatusTopic), &shared.JSONCodec[shared.CloudEvent[Status]]{}),
 	)
 
 	logger.Info().Msgf("Group %s reading telemetry payloads from topic %s.", settings.TeslaTelemetryGroup, settings.TeslaTelemetryTopic)
@@ -224,4 +254,59 @@ func serveMonitoring(port string, logger *zerolog.Logger) {
 	if err := monApp.Listen(":" + port); err != nil {
 		logger.Fatal().Err(err).Str("port", port).Msg("Failed to start monitoring web server.")
 	}
+}
+
+type Status struct {
+	VehicleID            *string       `json:"vehicleId"`
+	Charging             *bool         `json:"charging,omitempty"`
+	Latitude             *float64      `json:"latitude,omitempty"`
+	Longitude            *float64      `json:"longitude,omitempty"`
+	Odometer             *float64      `json:"odometer,omitempty"`
+	Range                *float64      `json:"range,omitempty"`
+	FuelPercentRemaining *float64      `json:"fuelPercentRemaining,omitempty"`
+	BatteryCapacity      *float64      `json:"batteryCapacity,omitempty"`
+	SOC                  *float64      `json:"soc,omitempty"`
+	ChargeLimit          *float64      `json:"chargeLimit,omitempty"`
+	Timestamp            time.Time     `json:"timestamp"`
+	Oil                  *float64      `json:"oil,omitempty"`
+	Make                 *string       `json:"make,omitempty"`
+	Model                *string       `json:"model,omitempty"`
+	Tires                *TirePressure `json:"tires,omitempty"`
+	Year                 *int          `json:"year,omitempty"`
+	Errors               []*Error      `json:"errors,omitempty"`
+	VIN                  *string       `json:"vin,omitempty"`
+	Speed                *float64      `json:"speed,omitempty"`
+	AmbientTemp          *float64      `json:"ambientTemp,omitempty"`
+	Charger              *Charger      `json:"charger,omitempty"`
+}
+
+type Charger struct {
+	Power float64 `json:"power"`
+}
+
+type TirePressure struct {
+	FrontLeft  float64 `json:"frontLeft"`
+	FrontRight float64 `json:"frontRight"`
+	BackLeft   float64 `json:"backLeft"`
+	BackRight  float64 `json:"backRight"`
+}
+
+func Ref[A any](a A) *A {
+	return &a
+}
+
+// DIMOError is a slight modification of the Smartcar error type. We
+// given an indication of the mapping.
+// https://smartcar.com/docs/api/#errors
+type Error struct {
+	// ErrorCode is "statusCode".
+	ErrorCode int `json:"errorCode"`
+	// Type is the batch request "path" with the leading "/" removed.
+	Type string `json:"type"`
+	// Resolution is "resolution", which is an object.
+	Resolution json.RawMessage `json:"resolution"`
+	// ErrorType is "type".
+	ErrorType string `json:"errorType"`
+	// Description is Description.
+	Description string `json:"description"`
 }

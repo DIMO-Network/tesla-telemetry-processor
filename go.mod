@@ -68,5 +68,6 @@ require (
 	github.com/gofiber/fiber/v2 v2.52.4
 	github.com/lovoo/goka v1.1.11
 	github.com/prometheus/client_golang v1.19.0
+	github.com/segmentio/ksuid v1.0.4
 	google.golang.org/protobuf v1.34.0
 )
