@@ -6,8 +6,6 @@ image:
 env:
   ENVIRONMENT: prod
   KAFKA_BROKERS: kafka-prod-dimo-kafka-kafka-brokers:9092
-  DEVICES_API_GRPC_ADDR: devices-api-prod:8086
-  MQTT_BROKER: streamr-node.p2p:1883
 ingress:
   enabled: false
   className: nginx

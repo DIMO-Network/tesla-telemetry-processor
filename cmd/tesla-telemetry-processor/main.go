@@ -311,27 +311,24 @@ func serveMonitoring(port string, logger *zerolog.Logger) {
 }
 
 type Status struct {
-	VehicleID            *string       `json:"vehicleId"`
-	Charging             *bool         `json:"charging,omitempty"`
-	Latitude             *float64      `json:"latitude,omitempty"`
-	Longitude            *float64      `json:"longitude,omitempty"`
-	Odometer             *float64      `json:"odometer,omitempty"`
-	Range                *float64      `json:"range,omitempty"`
-	FuelPercentRemaining *float64      `json:"fuelPercentRemaining,omitempty"`
-	BatteryCapacity      *float64      `json:"batteryCapacity,omitempty"`
-	SOC                  *float64      `json:"soc,omitempty"`
-	ChargeLimit          *float64      `json:"chargeLimit,omitempty"`
-	Timestamp            time.Time     `json:"timestamp"`
-	Oil                  *float64      `json:"oil,omitempty"`
-	Make                 *string       `json:"make,omitempty"`
-	Model                *string       `json:"model,omitempty"`
-	Tires                *TirePressure `json:"tires,omitempty"`
-	Year                 *int          `json:"year,omitempty"`
-	Errors               []*Error      `json:"errors,omitempty"`
-	VIN                  *string       `json:"vin,omitempty"`
-	Speed                *float64      `json:"speed,omitempty"`
-	AmbientTemp          *float64      `json:"ambientTemp,omitempty"`
-	Charger              *Charger      `json:"charger,omitempty"`
+	VehicleID       *string       `json:"vehicleId"`
+	Charging        *bool         `json:"charging,omitempty"`
+	Latitude        *float64      `json:"latitude,omitempty"`
+	Longitude       *float64      `json:"longitude,omitempty"`
+	Odometer        *float64      `json:"odometer,omitempty"`
+	Range           *float64      `json:"range,omitempty"`
+	BatteryCapacity *float64      `json:"batteryCapacity,omitempty"`
+	SOC             *float64      `json:"soc,omitempty"`
+	ChargeLimit     *float64      `json:"chargeLimit,omitempty"`
+	Timestamp       time.Time     `json:"timestamp"`
+	Make            *string       `json:"make,omitempty"`
+	Model           *string       `json:"model,omitempty"`
+	Tires           *TirePressure `json:"tires,omitempty"`
+	Year            *int          `json:"year,omitempty"`
+	VIN             *string       `json:"vin,omitempty"`
+	Speed           *float64      `json:"speed,omitempty"`
+	AmbientTemp     *float64      `json:"ambientTemp,omitempty"`
+	Charger         *Charger      `json:"charger,omitempty"`
 }
 
 type Charger struct {
@@ -347,20 +344,4 @@ type TirePressure struct {
 
 func Ref[A any](a A) *A {
 	return &a
-}
-
-// DIMOError is a slight modification of the Smartcar error type. We
-// given an indication of the mapping.
-// https://smartcar.com/docs/api/#errors
-type Error struct {
-	// ErrorCode is "statusCode".
-	ErrorCode int `json:"errorCode"`
-	// Type is the batch request "path" with the leading "/" removed.
-	Type string `json:"type"`
-	// Resolution is "resolution", which is an object.
-	Resolution json.RawMessage `json:"resolution"`
-	// ErrorType is "type".
-	ErrorType string `json:"errorType"`
-	// Description is Description.
-	Description string `json:"description"`
 }
