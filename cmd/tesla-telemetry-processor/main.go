@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"os/signal"
 	"strings"
 	"tesla-telemetry/internal/config"
 	"tesla-telemetry/internal/services"
@@ -18,13 +19,9 @@ import (
 	"google.golang.org/grpc"
 )
 
-const miToKmFactor = 1.609344
-
-const integrationCreateEventType = "com.dimo.zone.device.integration.create"
-const integrationDeleteEventType = "com.dimo.zone.device.integration.delete"
-
 func main() {
 	ctx := context.Background()
+	ctx, cancel := context.WithCancel(ctx)
 	logger := zerolog.New(os.Stdout).With().
 		Timestamp().
 		Str("app", "tesla-telemetry-processor").
@@ -50,27 +47,34 @@ func main() {
 
 	config := sarama.NewConfig()
 	config.Version = sarama.V2_8_1_0 // TODO(ae) check version
-	config.Consumer.Offsets.AutoCommit.Enable = true
-	config.Consumer.Offsets.AutoCommit.Interval = 1 * time.Second
+	config.Consumer.Offsets.Initial = sarama.OffsetOldest
 
 	brokers := strings.Split(settings.KafkaBrokers, ",")
-	consumerGroup, err := sarama.NewConsumerGroup(brokers, settings.TeslaTelemetryGroup, config)
+	kClient, err := sarama.NewClient(brokers, config)
 	if err != nil {
-		log.Panicf("error creating consumer group client: %v", err)
+		log.Panicf("error creating kafka client: %v", err)
 	}
 
-	pipe := make(chan services.TelemetryStore, 1000) // how big? settings var
-
-	proc := services.NewProcessor(client, pipe, &logger)
-	go proc.Batcher(ctx, 10*time.Second)
-
-	for {
-		err := consumerGroup.Consume(ctx, []string{settings.TeslaTelemetryTopic}, proc)
-		if err != nil {
-			log.Panicf("Error from consumer: %v", err)
-		}
+	consumer, err := sarama.NewConsumerFromClient(kClient)
+	if err != nil {
+		log.Panicf("error creating consumer from client: %v", err)
 	}
 
-	// listen for killed context
+	partitions, err := kClient.Partitions(settings.TeslaTelemetryTopic)
+	if err != nil {
+		log.Panicf("failed to fetch partitions from %s: %v", settings.TeslaTelemetryTopic, err)
+	}
+
+	for _, p := range partitions {
+		pipe := make(chan services.TelemetryStore, 1)
+		proc := services.NewProcessor(consumer, client, pipe, settings.TeslaTelemetryTopic, &logger)
+		go proc.Batcher(ctx, 5*time.Second)
+		go proc.Consume(ctx, p)
+	}
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt)
+	<-stop
+	cancel()
 
 }
