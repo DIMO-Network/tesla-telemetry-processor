@@ -17,4 +17,6 @@ type Settings struct {
 	TeslaTelemetryTopic string `yaml:"TESLA_TELEMETRY_TOPIC"`
 
 	DeviceStatusTopic string `yaml:"DEVICE_STATUS_TOPIC"`
+
+	UserDevicesGRPCAddr string `yaml:"USER_DEVICES_GRPC_ADDR"`
 }
