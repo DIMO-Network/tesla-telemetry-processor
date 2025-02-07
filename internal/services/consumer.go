@@ -1,9 +1,12 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"time"
 
 	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
@@ -11,32 +14,53 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/segmentio/ksuid"
 
-	// pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
+	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
 	"github.com/IBM/sarama"
 	"github.com/rs/zerolog"
 )
 
+const (
+	jsonMIME                  = "application/json"
+	DIMOCloudEventType        = "dimo.status"
+	DIMOCloudEventSpecVersion = "1.0"
+)
+
 type Processor struct {
-	consumer      sarama.Consumer
-	vinToTokenID  map[string][]uint64 // add prod check to make sure this is always length 1
-	pipe          chan TelemetryStore
-	devicesClient pb_devices.UserDeviceServiceClient
-	topic         string
-	// swalletClient pb_swallet.SyntheticWalletClient
-	logger *zerolog.Logger
+	consumer            sarama.Consumer
+	vinToTokenID        map[string][]uint64 // add prod check to make sure this is always length 1
+	pipe                chan TelemetryStore
+	devicesClient       pb_devices.UserDeviceServiceClient
+	topic               string
+	disHost             string
+	teslaConnectionAddr string
+	chainID             int
+	vehicleContract     string
+	swalletClient       pb_swallet.SyntheticWalletClient
+	teslaDISClient      *http.Client
+	logger              *zerolog.Logger
 }
 
-func NewProcessor(consumer sarama.Consumer, devicesClient pb_devices.UserDeviceServiceClient, pipe chan TelemetryStore, topic string, logger *zerolog.Logger) *Processor {
+func NewProcessor(
+	consumer sarama.Consumer,
+	devicesClient pb_devices.UserDeviceServiceClient,
+	swalletClient pb_swallet.SyntheticWalletClient,
+	teslaDISClient *http.Client,
+	pipe chan TelemetryStore,
+	topic,
+	disHost,
+	vehicleContract string,
+	chainID int,
+	logger *zerolog.Logger) *Processor {
 	return &Processor{
-		consumer:     consumer,
-		vinToTokenID: map[string][]uint64{
-			// "7SAYGAEE0NF506500": {1, 2, 3},
-		},
-		devicesClient: devicesClient,
-		// swalletClient: swalletClient,
-		pipe:   pipe,
-		logger: logger,
-		topic:  topic,
+		consumer:       consumer,
+		vinToTokenID:   map[string][]uint64{},
+		devicesClient:  devicesClient,
+		teslaDISClient: teslaDISClient,
+		disHost:        disHost,
+		swalletClient:  swalletClient,
+		pipe:           pipe,
+		logger:         logger,
+		topic:          topic,
 	}
 }
 
@@ -47,49 +71,49 @@ type TelemetryStore struct {
 
 func (p *Processor) Batcher(ctx context.Context, waitFor time.Duration) error {
 	ticker := time.NewTicker(waitFor)
-	data := make(map[uint64][]cloudevent.CloudEvent[[]byte])
+	data := make(map[uint64]cloudevent.CloudEvent[[][]byte])
 	for {
 		select {
 		case <-ctx.Done():
 			fmt.Println("send final batch")
-			return p.sendBatch(data)
+			p.sendBatchedData(ctx, data)
 		case <-ticker.C:
 			// do we want a max num of batches that we're sending at once?
-			// send in background, pass cancellable ctx
-			// handle timeout/ retry inside it
-			if err := p.sendBatch(data); err != nil {
-				// error state? retry? anything?
-				p.logger.Err(err).Msg("failed to send batch")
-			}
-
-			data = map[uint64][]cloudevent.CloudEvent[[]byte]{}
+			// TODO(ae) handle timeout/ retry inside it
+			go p.sendBatchedData(ctx, data)
+			data = map[uint64]cloudevent.CloudEvent[[][]byte]{}
 		case telemetryPayload := <-p.pipe:
 			for _, tokenID := range telemetryPayload.VehID {
 				vals, ok := data[tokenID]
 				if !ok {
-					vals = []cloudevent.CloudEvent[[]byte]{}
+					vDID := cloudevent.NFTDID{
+						ChainID:         uint64(p.chainID),
+						ContractAddress: common.HexToAddress(p.vehicleContract),
+						TokenID:         uint32(tokenID),
+					}
+					// TODO(ae): update devices api w grpc that gets all infos needed
+					sdDID := cloudevent.NFTDID{
+						// ChainID:         s.ChainID,
+						// ContractAddress: common.HexToAddress(s.Settings.SyntheticContract),
+						// TokenID:         uint32(token.SyntheticDevice.TokenID),
+					}
+
+					vals = cloudevent.CloudEvent[[][]byte]{
+						CloudEventHeader: cloudevent.CloudEventHeader{
+							ID:          ksuid.New().String(),
+							Source:      p.teslaConnectionAddr,
+							Producer:    sdDID.String(),
+							SpecVersion: DIMOCloudEventSpecVersion,
+							Subject:     vDID.String(),
+							Time:        time.Now(),
+							Type:        DIMOCloudEventType,
+						},
+					}
+
 					data[tokenID] = vals
 				}
-				subject := cloudevent.NFTDID{
-					ChainID:         1,                          // TODO(ae) make this real value
-					ContractAddress: common.HexToAddress("0x1"), // TODO(ae) make this real value
-					TokenID:         uint32(tokenID),
-				}.String()
 
-				out := cloudevent.CloudEvent[[]byte]{
-					CloudEventHeader: cloudevent.CloudEventHeader{
-						ID:          ksuid.New().String(),
-						Source:      "topic.device.integration.ingest.tesla_V",
-						SpecVersion: "1.0",
-						Subject:     subject,
-						Time:        time.Now(),
-						Type:        "dimo.status",
-					},
-					Data: telemetryPayload.Data,
-				}
-
-				// TODO(ae): confirm metadata to include
-				data[tokenID] = append(vals, out)
+				vals.Data = append(vals.Data, telemetryPayload.Data)
 			}
 		}
 	}
@@ -112,7 +136,6 @@ func (c Processor) Consume(ctx context.Context, partition int32) error {
 		if !ok {
 			if len(vin) != 17 {
 				c.logger.Warn().Str("vin", vin).Msg("invalid vin length. skipping.")
-				// failure state? do something?
 				continue
 			}
 
@@ -123,16 +146,17 @@ func (c Processor) Consume(ctx context.Context, partition int32) error {
 				},
 			)
 			if err != nil {
-				// retry loop? failure state?
-				return err
+				c.logger.Err(err).Str("vin", vin).Msg("failed to fetch user device by vin")
+				continue
 			}
 
 			if userDevice.TokenId == nil {
-				// not minted! do something?
+				err := fmt.Errorf("vehicle not minted")
+				c.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle token by vin")
+				continue
 			}
 
 			vehTknID = append(vehTknID, *userDevice.TokenId)
-			// go get vehicle token id based on vin
 		}
 
 		select {
@@ -141,20 +165,53 @@ func (c Processor) Consume(ctx context.Context, partition int32) error {
 			Data:  msg.Value,
 		}:
 		default:
+			// TODO(ae): empty out old stuff in channel if we get to this point
 			fmt.Println("channel is backed up!")
-			// empty old stuff!?
 
 		}
-		// dont mark until batch goes out
+		// TODO(ae): mark messages once batches have gone out
 	}
 	return nil
 }
 
-func (p *Processor) sendBatch(data map[uint64][]cloudevent.CloudEvent[[]byte]) error {
-	fmt.Println("\nSending in batch: ")
-	b, _ := json.MarshalIndent(data, "", " ")
-	fmt.Println(string(b), "\n\n")
-	return nil
+func (p *Processor) sendBatchedData(ctx context.Context, data map[uint64]cloudevent.CloudEvent[[][]byte]) {
+	for k, v := range data {
+		go p.signAndSendStatus(ctx, k, 0, v) // not using synthetic device wallet child num for now
+	}
+}
+
+func (p *Processor) signAndSendStatus(ctx context.Context, vehTknID uint64, synDevWalletChildNum int, data cloudevent.CloudEvent[[][]byte]) {
+	p.logger.Info().Uint64("vehicleTokenID", vehTknID).Msg("sending status to dis")
+	// keccak256Hash := crypto.Keccak256(data.Data...)
+	// signedResp, err := p.swalletClient.SignHash(ctx, &pb_swallet.SignHashRequest{
+	// 	ChildNumber: uint32(synDevWalletChildNum),
+	// 	Hash:        keccak256Hash,
+	// })
+	// if err != nil {
+	// 	return fmt.Errorf("failed to sign the batched status update for syntheticDevice: %s: %w", synDevWalletChildNum, err)
+	// }
+
+	// data.Extras = map[string]any{
+	// 	"signature": signedResp,
+	// }
+	b, err := json.Marshal(data)
+	if err != nil {
+		p.logger.Err(err).Uint64("vehicleTokenID", vehTknID).Msg("failed to marshal cloud event data")
+	}
+
+	resp, err := p.teslaDISClient.Post(p.disHost, jsonMIME, bytes.NewBuffer(b))
+	if err != nil {
+		p.logger.Err(err).Uint64("vehicleTokenID", vehTknID).Msg("failed to send data to DIS")
+	}
+
+	defer resp.Body.Close()
+	if _, err := io.ReadAll(resp.Body); err != nil {
+		p.logger.Err(err).Uint64("vehicleTokenID", vehTknID).Msg("failed to response body")
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		p.logger.Warn().Uint64("vehicleTokenID", vehTknID).Msgf("got status code %d from DIS", resp.StatusCode)
+	}
 }
 
 // TODO(ae): sign payload

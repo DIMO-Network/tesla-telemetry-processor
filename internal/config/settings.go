@@ -19,4 +19,15 @@ type Settings struct {
 	DeviceStatusTopic string `yaml:"DEVICE_STATUS_TOPIC"`
 
 	UserDevicesGRPCAddr string `yaml:"USER_DEVICES_GRPC_ADDR"`
+
+	TeslaConnectionAddr   string `yaml:"TESLA_CONNECTION_ADDR"`
+	TeslaDISClientTLSCert string `yaml:"TESLA_DIS_CLIENT_TLS_CERT"`
+	TeslaDISClientTLSKey  string `yaml:"TESLA_DIS_CLIENT_TLS_KEY"`
+	DISCACert             string `yaml:"DIS_CA_CERT"`
+
+	BatcherTimer int `yaml:"BATCHER_TIMER"`
+
+	DISHost         string `yaml:"DIS_HOST"`
+	ChainID         int    `yaml:"CHAIN_ID"`
+	VehicleContract string `yaml:"VEHICLE_CONTRACT"`
 }

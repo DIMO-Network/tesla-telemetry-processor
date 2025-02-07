@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -22,6 +25,7 @@ import (
 func main() {
 	ctx := context.Background()
 	ctx, cancel := context.WithCancel(ctx)
+
 	logger := zerolog.New(os.Stdout).With().
 		Timestamp().
 		Str("app", "tesla-telemetry-processor").
@@ -43,7 +47,22 @@ func main() {
 		logger.Fatal().Err(err).Msgf("Failed to connect to user devices grpc endpoint %s.", settings.LogLevel)
 	}
 
-	client := pb_devices.NewUserDeviceServiceClient(conn)
+	udClient := pb_devices.NewUserDeviceServiceClient(conn)
+
+	teslaDISCert, err := tls.X509KeyPair([]byte(settings.TeslaDISClientTLSCert), []byte(settings.TeslaDISClientTLSKey))
+	if err != nil {
+		logger.Fatal().Err(err).Msg("Failed to load Tesla DIS client TLS configuration.")
+	}
+
+	disCertPool := x509.NewCertPool()
+	if ok := disCertPool.AppendCertsFromPEM([]byte(settings.DISCACert)); !ok {
+		logger.Fatal().Err(err).Msg("Failed to load DIS CA cert.")
+	}
+
+	teslaDISTLSConf := tls.Config{
+		Certificates: []tls.Certificate{teslaDISCert},
+		RootCAs:      disCertPool,
+	}
 
 	config := sarama.NewConfig()
 	config.Version = sarama.V2_8_1_0 // TODO(ae) check version
@@ -67,8 +86,22 @@ func main() {
 
 	for _, p := range partitions {
 		pipe := make(chan services.TelemetryStore, 1)
-		proc := services.NewProcessor(consumer, client, pipe, settings.TeslaTelemetryTopic, &logger)
-		go proc.Batcher(ctx, 5*time.Second)
+		proc := services.NewProcessor(
+			consumer,
+			udClient,
+			nil,
+			&http.Client{
+				Transport: &http.Transport{
+					TLSClientConfig: &teslaDISTLSConf,
+				},
+			},
+			pipe,
+			settings.TeslaTelemetryTopic,
+			settings.DISHost,
+			settings.VehicleContract,
+			settings.ChainID,
+			&logger)
+		go proc.Batcher(ctx, time.Duration(settings.BatcherTimer)*time.Second)
 		go proc.Consume(ctx, p)
 	}
 
