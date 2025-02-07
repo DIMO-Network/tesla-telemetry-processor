@@ -75,7 +75,7 @@ func (p *Processor) Batcher(ctx context.Context, waitFor time.Duration) error {
 	for {
 		select {
 		case <-ctx.Done():
-			fmt.Println("send final batch")
+			p.logger.Warn().Msg("send final batch!")
 			p.sendBatchedData(ctx, data)
 		case <-ticker.C:
 			// do we want a max num of batches that we're sending at once?
@@ -166,7 +166,7 @@ func (c Processor) Consume(ctx context.Context, partition int32) error {
 		}:
 		default:
 			// TODO(ae): empty out old stuff in channel if we get to this point
-			fmt.Println("channel is backed up!")
+			c.logger.Warn().Msg("channel is backed up! ")
 
 		}
 		// TODO(ae): mark messages once batches have gone out
