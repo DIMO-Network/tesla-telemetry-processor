@@ -132,43 +132,43 @@ func (p *Processor) Batcher(ctx context.Context, waitFor time.Duration) error {
 	}
 }
 
-func (c Processor) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
-func (c Processor) Cleanup(_ sarama.ConsumerGroupSession) error { return nil }
+func (p Processor) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
+func (p Processor) Cleanup(_ sarama.ConsumerGroupSession) error { return nil }
 
 // TODO(ae): retry logic; where do we send things after failing X num of times?
-func (c Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
+func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
 
 	for {
 		select {
 		case msg := <-claim.Messages():
 			vin := string(msg.Key)
-			vehInfos, ok := c.vinToTokenID[vin]
+			vehInfos, ok := p.vinToTokenID[vin]
 			if !ok {
 				if len(vin) != 17 {
-					c.logger.Warn().Str("vin", vin).Msg("invalid vin length. skipping.")
+					p.logger.Warn().Str("vin", vin).Msg("invalid vin length. skipping.")
 					continue
 				}
 
 				// vin <-> tknID relationship might change if someone burns/ remints, etc.
-				userDevice, err := c.devicesClient.GetUserDeviceByVIN(
+				userDevice, err := p.devicesClient.GetUserDeviceByVIN(
 					session.Context(), &pb_devices.GetUserDeviceByVINRequest{
 						Vin: vin,
 					},
 				)
 				if err != nil {
-					c.logger.Err(err).Str("vin", vin).Msg("failed to fetch user device by vin")
+					p.logger.Err(err).Str("vin", vin).Msg("failed to fetch user device by vin")
 					continue
 				}
 
 				if userDevice.TokenId == nil {
 					err := fmt.Errorf("vehicle not minted")
-					c.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle token by vin")
+					p.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle token by vin")
 					continue
 				}
 
 				if userDevice.SyntheticDevice == nil {
 					err := errors.New("synthetic device not minted")
-					c.logger.Err(err).Str("vin", vin).Uint64("token_id", *userDevice.TokenId).Msg("failed to fetch vehicle infos")
+					p.logger.Err(err).Str("vin", vin).Uint64("token_id", *userDevice.TokenId).Msg("failed to fetch vehicle infos")
 				}
 
 				vehInfos = append(vehInfos, vehicleInfos{
@@ -179,7 +179,7 @@ func (c Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			}
 
 			for _, veh := range vehInfos {
-				c.pipe <- VehicleData{
+				p.pipe <- VehicleData{
 					vehicleTknID:   veh.vehicleTknID,
 					walletChildNum: veh.walletChildNum,
 					synDevTknID:    veh.synDevTknID,
@@ -190,7 +190,7 @@ func (c Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			session.MarkMessage(msg, "") // need to change this to happen after sent to dis
 
 		default:
-			c.logger.Warn().Msg("channel is backed up! ")
+			p.logger.Warn().Msg("channel is backed up! ")
 
 			// TODO(ae): mark messages once batches have gone out
 		}

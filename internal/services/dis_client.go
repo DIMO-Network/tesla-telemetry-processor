@@ -13,10 +13,6 @@ import (
 	"github.com/rs/zerolog"
 )
 
-const (
-	jsonMIME = "application/json"
-)
-
 type DISClient struct {
 	host   *url.URL
 	client *http.Client
