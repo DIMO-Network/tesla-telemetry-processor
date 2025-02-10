@@ -16,6 +16,7 @@ import (
 type DISClient struct {
 	host   *url.URL
 	client *http.Client
+	logger *zerolog.Logger
 }
 
 func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, logger *zerolog.Logger) (*DISClient, error) {
@@ -68,6 +69,7 @@ func (d *DISClient) Send(ctx context.Context, data []byte) (bool, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
+		d.logger.Err(err).Msg("failed to send data to DIS")
 		return false, err
 	}
 
