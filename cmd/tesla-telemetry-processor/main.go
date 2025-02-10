@@ -81,8 +81,19 @@ func main() {
 		settings.ChainID,
 		&logger)
 
-	go proc.Batcher(ctx, time.Duration(settings.BatcherDuration)*time.Second)
-	go consumer.Consume(ctx, strings.Split(settings.TeslaTelemetryTopic, ","), proc)
+	go func() {
+		if err := proc.Batcher(ctx, time.Duration(settings.BatcherDuration)*time.Second); err != nil {
+			logger.Fatal().Err(err).Msg("batcher session ended with error")
+			return
+		}
+	}()
+
+	go func() {
+		if err := consumer.Consume(ctx, strings.Split(settings.TeslaTelemetryTopic, ","), proc); err != nil {
+			logger.Fatal().Err(err).Msg("consumer session ended with error")
+			return
+		}
+	}()
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
