@@ -2,10 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"log"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -49,23 +46,13 @@ func main() {
 
 	udClient := pb_devices.NewUserDeviceServiceClient(conn)
 
-	teslaDISCert, err := tls.X509KeyPair([]byte(settings.TeslaDISClientTLSCert), []byte(settings.TeslaDISClientTLSKey))
+	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, &logger)
 	if err != nil {
-		logger.Fatal().Err(err).Msg("Failed to load Tesla DIS client TLS configuration.")
-	}
-
-	disCertPool := x509.NewCertPool()
-	if ok := disCertPool.AppendCertsFromPEM([]byte(settings.DISCACert)); !ok {
-		logger.Fatal().Err(err).Msg("Failed to load DIS CA cert.")
-	}
-
-	teslaDISTLSConf := tls.Config{
-		Certificates: []tls.Certificate{teslaDISCert},
-		RootCAs:      disCertPool,
+		logger.Fatal().Err(err).Msg("failed to create DIS client")
 	}
 
 	config := sarama.NewConfig()
-	config.Version = sarama.V2_8_1_0 // TODO(ae) check version
+	config.Version = sarama.V3_6_0_0
 	config.Consumer.Offsets.Initial = sarama.OffsetOldest
 
 	brokers := strings.Split(settings.KafkaBrokers, ",")
@@ -74,36 +61,28 @@ func main() {
 		log.Panicf("error creating kafka client: %v", err)
 	}
 
-	consumer, err := sarama.NewConsumerFromClient(kClient)
+	consumer, err := sarama.NewConsumerGroupFromClient(settings.TeslaTelemetryGroup, kClient)
 	if err != nil {
 		log.Panicf("error creating consumer from client: %v", err)
 	}
 
-	partitions, err := kClient.Partitions(settings.TeslaTelemetryTopic)
-	if err != nil {
-		log.Panicf("failed to fetch partitions from %s: %v", settings.TeslaTelemetryTopic, err)
-	}
+	pipe := make(chan services.VehicleData, 1)
 
-	for _, p := range partitions {
-		pipe := make(chan services.TelemetryStore, 1)
-		proc := services.NewProcessor(
-			consumer,
-			udClient,
-			nil,
-			&http.Client{
-				Transport: &http.Transport{
-					TLSClientConfig: &teslaDISTLSConf,
-				},
-			},
-			pipe,
-			settings.TeslaTelemetryTopic,
-			settings.DISHost,
-			settings.VehicleContract,
-			settings.ChainID,
-			&logger)
-		go proc.Batcher(ctx, time.Duration(settings.BatcherTimer)*time.Second)
-		go proc.Consume(ctx, p)
-	}
+	proc := services.NewProcessor(
+		udClient,
+		nil,
+		disClient,
+		pipe,
+
+		settings.TeslaTelemetryTopic,
+		settings.VehicleContract,
+		settings.SyntheticDeviceContract,
+		settings.TeslaConnectionAddr,
+		settings.ChainID,
+		&logger)
+
+	go proc.Batcher(ctx, time.Duration(settings.BatcherDuration)*time.Second)
+	go consumer.Consume(ctx, strings.Split(settings.TeslaTelemetryTopic, ","), proc)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt)
