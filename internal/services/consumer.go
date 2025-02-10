@@ -235,7 +235,7 @@ func (p *Processor) signPayload(ctx context.Context, data cloudevent.CloudEvent[
 		Hash:        keccak256Hash,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to sign the batched status update for syntheticDevice: %s: %w", walletNum, err)
+		return nil, fmt.Errorf("failed to sign the batched status update for syntheticDevice: %d: %w", walletNum, err)
 	}
 
 	data.Extras = map[string]any{
