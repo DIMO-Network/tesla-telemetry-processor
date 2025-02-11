@@ -2,17 +2,19 @@ package main
 
 import (
 	"context"
-	"log"
+	"fmt"
 	"os"
 	"os/signal"
 	"strings"
-	"tesla-telemetry/internal/config"
-	"tesla-telemetry/internal/services"
+	"syscall"
 	"time"
 
 	"github.com/DIMO-Network/shared"
+	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
+	"github.com/DIMO-Network/tesla-telemetry-processor/internal/services"
 	"github.com/IBM/sarama"
 	"github.com/rs/zerolog"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/credentials/insecure"
 
 	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
@@ -20,8 +22,8 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
-	ctx, cancel := context.WithCancel(ctx)
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer cancel()
 
 	logger := zerolog.New(os.Stdout).With().
 		Timestamp().
@@ -53,51 +55,37 @@ func main() {
 
 	config := sarama.NewConfig()
 	config.Version = sarama.V3_6_0_0
-	config.Consumer.Offsets.Initial = sarama.OffsetOldest
 
 	brokers := strings.Split(settings.KafkaBrokers, ",")
 	kClient, err := sarama.NewClient(brokers, config)
 	if err != nil {
-		log.Panicf("error creating kafka client: %v", err)
+		logger.Fatal().Err(err).Msg("error creating kafka client")
 	}
 
 	consumer, err := sarama.NewConsumerGroupFromClient(settings.TeslaTelemetryGroup, kClient)
 	if err != nil {
-		log.Panicf("error creating consumer from client: %v", err)
+		logger.Fatal().Err(err).Msg("error creating consumer from client")
 	}
 
 	pipe := make(chan services.VehicleData, 1)
+	batch := services.NewBatcher(disClient, settings.VehicleContract, settings.SyntheticDeviceContract, settings.TeslaConnectionAddr, settings.ChainID)
+	vinMap := services.NewVinMap(udClient, &logger)
+	proc := services.NewProcessor(pipe, batch, vinMap, &logger)
 
-	proc := services.NewProcessor(
-		udClient,
-		nil,
-		disClient,
-		pipe,
-
-		settings.TeslaTelemetryTopic,
-		settings.VehicleContract,
-		settings.SyntheticDeviceContract,
-		settings.TeslaConnectionAddr,
-		settings.ChainID,
-		&logger)
-
-	go func() {
-		if err := proc.Batcher(ctx, time.Duration(settings.BatcherDuration)*time.Second); err != nil {
-			logger.Fatal().Err(err).Msg("batcher session ended with error")
-			return
+	group, gCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		if err := proc.Batcher(gCtx, time.Duration(settings.BatcherDurationSeconds)*time.Second); err != nil {
+			return fmt.Errorf("batcher ended with error: %w", err)
 		}
-	}()
-
-	go func() {
-		if err := consumer.Consume(ctx, strings.Split(settings.TeslaTelemetryTopic, ","), proc); err != nil {
-			logger.Fatal().Err(err).Msg("consumer session ended with error")
-			return
+		return nil
+	})
+	group.Go(func() error {
+		if err := consumer.Consume(gCtx, strings.Split(settings.TeslaTelemetryTopic, ","), proc); err != nil {
+			return fmt.Errorf("consumer session ended with error: %w", err)
 		}
-	}()
-
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt)
-	<-stop
-	cancel()
-
+		return nil
+	})
+	if err := group.Wait(); err != nil {
+		logger.Fatal().Err(err).Msg("Server failed.")
+	}
 }

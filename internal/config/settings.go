@@ -18,7 +18,7 @@ type Settings struct {
 	TeslaDISClientTLSKey  string `yaml:"TESLA_DIS_CLIENT_TLS_KEY"`
 	DISCACert             string `yaml:"DIS_CA_CERT"`
 
-	BatcherDuration int `yaml:"BATCHER_DURATION"`
+	BatcherDurationSeconds int `yaml:"BATCHER_DURATION_SECONDS"`
 
 	DISHost                 string         `yaml:"DIS_HOST"`
 	ChainID                 int            `yaml:"CHAIN_ID"`
