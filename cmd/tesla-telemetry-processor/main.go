@@ -9,16 +9,16 @@ import (
 	"syscall"
 	"time"
 
+	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
 	"github.com/DIMO-Network/shared"
+	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/services"
 	"github.com/IBM/sarama"
 	"github.com/rs/zerolog"
 	"golang.org/x/sync/errgroup"
-	"google.golang.org/grpc/credentials/insecure"
-
-	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -41,12 +41,19 @@ func main() {
 	}
 	zerolog.SetGlobalLevel(logLevel)
 
-	conn, err := grpc.NewClient(settings.UserDevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	udConn, err := grpc.NewClient(settings.UserDevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		logger.Fatal().Err(err).Msgf("Failed to connect to user devices grpc endpoint %s.", settings.LogLevel)
 	}
 
-	udClient := pb_devices.NewUserDeviceServiceClient(conn)
+	udClient := pb_devices.NewUserDeviceServiceClient(udConn)
+
+	sdConn, err := grpc.NewClient(settings.SyntheticDevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		logger.Fatal().Err(err).Msgf("Failed to connect to user devices grpc endpoint %s.", settings.LogLevel)
+	}
+
+	sdClient := pb_swallet.NewSyntheticWalletClient(sdConn)
 
 	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, &logger)
 	if err != nil {
@@ -68,7 +75,7 @@ func main() {
 	}
 
 	pipe := make(chan services.VehicleData, 1)
-	batch := services.NewBatcher(disClient, settings.VehicleContract, settings.SyntheticDeviceContract, settings.TeslaConnectionAddr, settings.ChainID)
+	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticDeviceContract, settings.TeslaConnectionAddr, settings.ChainID)
 	vinMap := services.NewVinMap(udClient, &logger)
 	proc := services.NewProcessor(pipe, batch, vinMap, &logger)
 

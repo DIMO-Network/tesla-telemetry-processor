@@ -30,6 +30,7 @@ type BatchStore struct {
 
 func NewBatcher(
 	disClient *DISClient,
+	swalletClient pb_swallet.SyntheticWalletClient,
 	vehicleContract common.Address,
 	synthDeviceContract common.Address,
 	teslaConnectionAddr string,
