@@ -51,6 +51,7 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 		},
 		retryBackoffSeconds: retryBackoffSeconds,
 		host:                url,
+		logger:              logger,
 	}, nil
 }
 
