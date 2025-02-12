@@ -1,6 +1,6 @@
 ENVIRONMENT: ""
 MON_PORT: ""
-LOG_LEVEL: ""
+LOG_LEVEL: "info"
 KAFKA_BROKERS: "localhost:9092"
 EVENT_GROUP: ""
 EVENT_TOPIC: ""
@@ -11,6 +11,7 @@ TESLA_MAPPING_GROUP: ""
 TESLA_MAPPING_TOPIC: ""
 DEVICE_STATUS_TOPIC: ""
 BATCHER_DURATION_SECONDS: 5
+SYNTHETIC_DEVICES_GRPC_ADDR: ""
 
 # kafka-console-producer --topic topic.device.integration.ingest.tesla_V --bootstrap-server localhost:9092 --property "parse.key=true" --property "key.separator=:"
 # kafka-console-consumer --topic event.topic --bootstrap-server localhost:9092

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -55,7 +56,7 @@ func main() {
 
 	sdClient := pb_swallet.NewSyntheticWalletClient(sdConn)
 
-	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, &logger)
+	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, settings.RetryBackoffSeconds, &logger)
 	if err != nil {
 		logger.Fatal().Err(err).Msg("failed to create DIS client")
 	}
@@ -81,18 +82,32 @@ func main() {
 
 	group, gCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
+		logger.Info().Msgf("starting batcher: batch duration %d seconds", settings.BatcherDurationSeconds)
 		if err := proc.Batcher(gCtx, time.Duration(settings.BatcherDurationSeconds)*time.Second); err != nil {
 			return fmt.Errorf("batcher ended with error: %w", err)
 		}
 		return nil
 	})
+
 	group.Go(func() error {
-		if err := consumer.Consume(gCtx, strings.Split(settings.TeslaTelemetryTopic, ","), proc); err != nil {
-			return fmt.Errorf("consumer session ended with error: %w", err)
+		for {
+			logger.Info().Msgf("starting consumer: %s", settings.TeslaTelemetryTopic)
+			if err := consumer.Consume(gCtx, strings.Split(settings.TeslaTelemetryTopic, ","), proc); err != nil {
+				if errors.Is(err, sarama.ErrClosedConsumerGroup) {
+					return nil
+				}
+				logger.Err(err).Msg("consumer failure")
+				return err
+			}
+			if gCtx.Err() != nil { // returning nil since this can only be context cancelled
+				return nil
+			}
 		}
-		return nil
 	})
+
 	if err := group.Wait(); err != nil {
-		logger.Fatal().Err(err).Msg("Server failed.")
+		logger.Fatal().Err(err).Msg("Server error on shutdown.")
 	}
+
+	logger.Info().Msg("graceful shutdown complete")
 }

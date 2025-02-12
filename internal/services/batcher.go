@@ -125,14 +125,14 @@ func (b *BatchStore) signAndSendStatus(ctx context.Context, data cloudevent.Clou
 	return nil
 }
 
-func (p *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent[teslaData]) ([]byte, error) {
+func (b *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent[teslaData]) ([]byte, error) {
 	dataBytes, err := json.Marshal(data.Data)
 	if err != nil {
 		return nil, err
 	}
 
 	keccak256Hash := crypto.Keccak256(dataBytes)
-	signedResp, err := p.swalletClient.SignHash(ctx, &pb_swallet.SignHashRequest{
+	signedResp, err := b.swalletClient.SignHash(ctx, &pb_swallet.SignHashRequest{
 		ChildNumber: uint32(data.Data.walletChildNum),
 		Hash:        keccak256Hash,
 	})
@@ -140,14 +140,15 @@ func (p *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent
 		return nil, fmt.Errorf("failed to sign the batched status update for syntheticDevice: %d: %w", data.Data.walletChildNum, err)
 	}
 
-	data.Extras = map[string]any{
+	header := data.CloudEventHeader
+	header.Extras = map[string]any{
 		"signature": hexutil.Encode(signedResp.Signature),
 	}
 
-	out, err := json.Marshal(data)
-	if err != nil {
-		return nil, err
+	event := cloudevent.CloudEvent[json.RawMessage]{
+		CloudEventHeader: header,
+		Data:             dataBytes,
 	}
 
-	return out, nil
+	return json.Marshal(event)
 }

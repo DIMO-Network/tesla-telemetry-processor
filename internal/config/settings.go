@@ -20,6 +20,7 @@ type Settings struct {
 	DISCACert             string `yaml:"DIS_CA_CERT"`
 
 	BatcherDurationSeconds int `yaml:"BATCHER_DURATION_SECONDS"`
+	RetryBackoffSeconds    int `yaml:"RETRY_BACKOFF_SECONDS"`
 
 	DISHost                 string         `yaml:"DIS_HOST"`
 	ChainID                 int            `yaml:"CHAIN_ID"`

@@ -6,7 +6,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"time"
@@ -15,13 +14,14 @@ import (
 )
 
 type DISClient struct {
-	host   *url.URL
-	client *http.Client
-	retry  int
-	logger *zerolog.Logger
+	host                *url.URL
+	client              *http.Client
+	retry               int
+	retryBackoffSeconds int
+	logger              *zerolog.Logger
 }
 
-func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, logger *zerolog.Logger) (*DISClient, error) {
+func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, retryBackoffSeconds int, logger *zerolog.Logger) (*DISClient, error) {
 	teslaDISCert, err := tls.X509KeyPair([]byte(teslaDISClientTLSCert), []byte(teslaDISClientTLSKey))
 	if err != nil {
 		return nil, err
@@ -54,8 +54,6 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 }
 
 func (d *DISClient) Send(ctx context.Context, data []byte) error {
-	var errs []error
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.host.String(), bytes.NewBuffer(data))
 	if err != nil {
 		return err
@@ -64,7 +62,7 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 	for i := range d.retry {
 		resp, err := d.client.Do(req)
 		if err != nil {
-			errs = append(errs, err)
+			d.logger.Err(err).Int("retryAttempt", i).Msgf("failed to send http request to DIS. retrying in %d seconds", d.retryBackoffSeconds)
 			continue
 		}
 
@@ -73,12 +71,11 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 		}
 
 		if resp.StatusCode < http.StatusInternalServerError {
-			errs = append(errs, fmt.Errorf("non-200 response from dis: %d", resp.StatusCode))
-			break
+			return err
 		}
 
-		errs = append(errs, fmt.Errorf("dis server error: %d; retry: %d", resp.StatusCode, i))
+		time.Sleep(time.Duration(d.retryBackoffSeconds) * time.Second)
 	}
 
-	return errors.Join(errs...)
+	return errors.New("failed to send data to DIS: retry limit exceeded")
 }

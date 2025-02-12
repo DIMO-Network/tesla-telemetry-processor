@@ -4,26 +4,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
 	"github.com/rs/zerolog"
 )
 
-type vinMap struct {
+type VinMap struct {
 	data          map[string][]vehicleInfos
 	devicesClient pb_devices.UserDeviceServiceClient
 	logger        *zerolog.Logger
+	mu            sync.RWMutex
 }
 
-func NewVinMap(devicesClient pb_devices.UserDeviceServiceClient, logger *zerolog.Logger) *vinMap {
-	return &vinMap{
+func NewVinMap(devicesClient pb_devices.UserDeviceServiceClient, logger *zerolog.Logger) *VinMap {
+	return &VinMap{
 		devicesClient: devicesClient,
 		logger:        logger,
 		data:          map[string][]vehicleInfos{},
 	}
 }
 
-func (v *vinMap) AddOrFetch(ctx context.Context, vin string) ([]vehicleInfos, error) {
+func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]vehicleInfos, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
 	vehInfos, ok := v.data[vin]
 	if !ok {
 		// vin <-> tknID relationship might change if someone burns/ remints, etc.
