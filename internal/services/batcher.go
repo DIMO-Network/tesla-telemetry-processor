@@ -18,14 +18,14 @@ import (
 
 type BatchStore struct {
 	data                map[uint64]cloudevent.CloudEvent[teslaData]
+	disClient           *DISClient
 	swalletClient       pb_swallet.SyntheticWalletClient
 	vehicleContract     common.Address
 	synthDeviceContract common.Address
 	teslaConnectionAddr string
 	chainID             int
-	mu                  sync.RWMutex
-	disClient           *DISClient
 	logger              *zerolog.Logger
+	mu                  sync.RWMutex
 }
 
 func NewBatcher(
@@ -35,12 +35,17 @@ func NewBatcher(
 	synthDeviceContract common.Address,
 	teslaConnectionAddr string,
 	chainID int,
+	logger *zerolog.Logger,
 ) *BatchStore {
 	return &BatchStore{
+		data:                map[uint64]cloudevent.CloudEvent[teslaData]{},
+		disClient:           disClient,
+		swalletClient:       swalletClient,
 		vehicleContract:     vehicleContract,
 		synthDeviceContract: synthDeviceContract,
 		teslaConnectionAddr: teslaConnectionAddr,
 		chainID:             chainID,
+		logger:              logger,
 	}
 }
 

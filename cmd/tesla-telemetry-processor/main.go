@@ -75,7 +75,7 @@ func main() {
 	}
 
 	pipe := make(chan services.VehicleData, 1)
-	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticDeviceContract, settings.TeslaConnectionAddr, settings.ChainID)
+	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticDeviceContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
 	vinMap := services.NewVinMap(udClient, &logger)
 	proc := services.NewProcessor(pipe, batch, vinMap, &logger)
 
