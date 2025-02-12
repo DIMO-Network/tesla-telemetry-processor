@@ -49,7 +49,8 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 			},
 			Timeout: 5 * time.Second,
 		},
-		host: url,
+		retryBackoffSeconds: retryBackoffSeconds,
+		host:                url,
 	}, nil
 }
 

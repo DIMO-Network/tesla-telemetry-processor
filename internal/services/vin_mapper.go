@@ -11,7 +11,7 @@ import (
 )
 
 type VinMap struct {
-	data          map[string][]vehicleInfos
+	data          map[string][]VehicleInfos
 	devicesClient pb_devices.UserDeviceServiceClient
 	logger        *zerolog.Logger
 	mu            sync.RWMutex
@@ -21,11 +21,11 @@ func NewVinMap(devicesClient pb_devices.UserDeviceServiceClient, logger *zerolog
 	return &VinMap{
 		devicesClient: devicesClient,
 		logger:        logger,
-		data:          map[string][]vehicleInfos{},
+		data:          map[string][]VehicleInfos{},
 	}
 }
 
-func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]vehicleInfos, error) {
+func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]VehicleInfos, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
@@ -54,7 +54,7 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]vehicleInfos, er
 			return nil, err
 		}
 
-		vehInfos = append(vehInfos, vehicleInfos{
+		vehInfos = append(vehInfos, VehicleInfos{
 			vehicleTknID:   *userDevice.TokenId,
 			walletChildNum: userDevice.SyntheticDevice.WalletChildNumberId,
 			synDevTknID:    userDevice.SyntheticDevice.TokenId,

@@ -28,7 +28,7 @@ func NewProcessor(
 	}
 }
 
-type vehicleInfos struct {
+type VehicleInfos struct {
 	vehicleTknID   uint64
 	walletChildNum uint64
 	synDevTknID    uint64
