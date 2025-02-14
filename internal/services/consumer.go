@@ -57,9 +57,7 @@ func (p *Processor) Batcher(ctx context.Context, waitFor time.Duration) error {
 			p.batcher.SendData(ctx)
 			p.batcher.Reset()
 		case payload := <-p.pipe:
-			for tokenID := range payload.vehicleTknID {
-				p.batcher.Add(tokenID, payload)
-			}
+			p.batcher.Add(payload.vehicleTknID, payload)
 		}
 	}
 }

@@ -31,6 +31,9 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]VehicleInfos, er
 
 	vehInfos, ok := v.data[vin]
 	if !ok {
+		// todo(ae): revisit this logic
+		// do we expect to get an array back from dev or will we just get
+		// any random token id associated with that vin?
 		// vin <-> tknID relationship might change if someone burns/ remints, etc.
 		userDevice, err := v.devicesClient.GetUserDeviceByVIN(
 			ctx, &pb_devices.GetUserDeviceByVINRequest{

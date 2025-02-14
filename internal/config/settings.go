@@ -3,6 +3,7 @@ package config
 import "github.com/ethereum/go-ethereum/common"
 
 type Settings struct {
+	MonPort      string `yaml:"MON_PORT"`
 	LogLevel     string `yaml:"LOG_LEVEL"`
 	KafkaBrokers string `yaml:"KAFKA_BROKERS"`
 

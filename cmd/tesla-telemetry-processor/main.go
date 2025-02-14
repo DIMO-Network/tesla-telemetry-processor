@@ -16,6 +16,9 @@ import (
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/services"
 	"github.com/IBM/sarama"
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/adaptor"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
@@ -105,9 +108,24 @@ func main() {
 		}
 	})
 
+	go serveMonitoring(settings.MonPort, &logger)
+
 	if err := group.Wait(); err != nil {
 		logger.Fatal().Err(err).Msg("Server error on shutdown.")
 	}
 
 	logger.Info().Msg("graceful shutdown complete")
+}
+
+func serveMonitoring(port string, logger *zerolog.Logger) {
+	logger.Info().Str("port", port).Msg("Starting monitoring web server.")
+
+	monApp := fiber.New(fiber.Config{DisableStartupMessage: true})
+
+	monApp.Get("/", func(c *fiber.Ctx) error { return nil })
+	monApp.Get("/metrics", adaptor.HTTPHandler(promhttp.Handler()))
+
+	if err := monApp.Listen(":" + port); err != nil {
+		logger.Fatal().Err(err).Str("port", port).Msg("Failed to start monitoring web server.")
+	}
 }

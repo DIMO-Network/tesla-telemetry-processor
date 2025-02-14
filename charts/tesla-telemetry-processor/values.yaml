@@ -21,6 +21,8 @@ securityContext:
     drop:
       - all
 env:
+  ENVIRONMENT: dev
+  MON_PORT: '8888'
   LOG_LEVEL: info
   KAFKA_BROKERS: kafka-dev-dimo-kafka-kafka-brokers:9092
   TESLA_TELEMETRY_TOPIC: topic.device.integration.ingest.tesla_V

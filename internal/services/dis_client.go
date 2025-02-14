@@ -75,7 +75,9 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 		}
 
 		if resp.StatusCode < http.StatusInternalServerError {
-			return fmt.Errorf("invalid status code, not retrying: %d", resp.StatusCode)
+			err := fmt.Errorf("invalid status code, not retrying: %d", resp.StatusCode)
+			d.logger.Err(err).Msg("failed to send to dis")
+			return err
 		}
 
 		time.Sleep(time.Duration(d.retryBackoffSeconds) * time.Second)
