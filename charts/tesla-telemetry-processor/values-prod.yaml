@@ -6,6 +6,7 @@ image:
 env:
   ENVIRONMENT: prod
   KAFKA_BROKERS: kafka-prod-dimo-kafka-kafka-brokers:9092
+  DEVICES_GRPC_ADDR: devices-api-prod:8086
 ingress:
   enabled: false
   className: nginx

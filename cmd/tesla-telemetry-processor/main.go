@@ -42,7 +42,7 @@ func main() {
 	}
 	zerolog.SetGlobalLevel(logLevel)
 
-	udConn, err := grpc.NewClient(settings.UserDevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	udConn, err := grpc.NewClient(settings.DevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		logger.Fatal().Err(err).Msgf("Failed to connect to user devices grpc endpoint %s.", settings.LogLevel)
 	}
@@ -76,7 +76,7 @@ func main() {
 	}
 
 	pipe := make(chan services.VehicleData, 1)
-	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticDeviceContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
+	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
 	vinMap := services.NewVinMap(udClient, &logger)
 	proc := services.NewProcessor(pipe, batch, vinMap, &logger)
 
