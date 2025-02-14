@@ -38,19 +38,16 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]VehicleInfos, er
 			},
 		)
 		if err != nil {
-			v.logger.Err(err).Str("vin", vin).Msg("failed to fetch user device by vin")
 			return nil, err
 		}
 
 		if userDevice.TokenId == nil {
 			err := fmt.Errorf("vehicle not minted")
-			v.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle token by vin")
 			return nil, err
 		}
 
 		if userDevice.SyntheticDevice == nil {
 			err := errors.New("synthetic device not minted")
-			v.logger.Err(err).Str("vin", vin).Uint64("token_id", *userDevice.TokenId).Msg("failed to fetch vehicle infos")
 			return nil, err
 		}
 

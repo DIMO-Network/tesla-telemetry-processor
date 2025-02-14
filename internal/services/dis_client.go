@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"time"
@@ -24,12 +25,12 @@ type DISClient struct {
 func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, retryBackoffSeconds int, logger *zerolog.Logger) (*DISClient, error) {
 	teslaDISCert, err := tls.X509KeyPair([]byte(teslaDISClientTLSCert), []byte(teslaDISClientTLSKey))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create cert key pair: %w", err)
 	}
 
 	disCertPool := x509.NewCertPool()
 	if ok := disCertPool.AppendCertsFromPEM([]byte(disCACert)); !ok {
-		return nil, err
+		return nil, fmt.Errorf("failed to parse certificates: %w", err)
 	}
 
 	teslaDISTLSConf := tls.Config{
@@ -39,7 +40,7 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 
 	url, err := url.ParseRequestURI(host)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to parse url: %w", err)
 	}
 
 	return &DISClient{
@@ -65,6 +66,7 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 		resp, err := d.client.Do(req)
 		if err != nil {
 			d.logger.Err(err).Int("retryAttempt", i).Msgf("failed to send http request to DIS. retrying in %d seconds", d.retryBackoffSeconds)
+			time.Sleep(time.Duration(d.retryBackoffSeconds) * time.Second)
 			continue
 		}
 
@@ -73,7 +75,7 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 		}
 
 		if resp.StatusCode < http.StatusInternalServerError {
-			return err
+			return fmt.Errorf("invalid status code, not retrying: %d", resp.StatusCode)
 		}
 
 		time.Sleep(time.Duration(d.retryBackoffSeconds) * time.Second)

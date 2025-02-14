@@ -86,14 +86,20 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			vehInfos, err := p.vinMap.AddOrFetch(session.Context(), vin)
 			if err != nil {
 				p.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle infos by vin")
+				continue
 			}
 
 			for _, veh := range vehInfos {
-				p.pipe <- VehicleData{
+				select {
+				case <-session.Context().Done():
+					return nil
+				case p.pipe <- VehicleData{
 					vehicleTknID:   veh.vehicleTknID,
 					walletChildNum: veh.walletChildNum,
 					synDevTknID:    veh.synDevTknID,
 					data:           msg.Value,
+				}:
+					// vehicle data sent to batcher
 				}
 			}
 
