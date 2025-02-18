@@ -22,7 +22,7 @@ type DISClient struct {
 	logger              *zerolog.Logger
 }
 
-func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, retryBackoffSeconds int, logger *zerolog.Logger) (*DISClient, error) {
+func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, retryBackoffSeconds int, retry int, logger *zerolog.Logger) (*DISClient, error) {
 	teslaDISCert, err := tls.X509KeyPair([]byte(teslaDISClientTLSCert), []byte(teslaDISClientTLSKey))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create cert key pair: %w", err)
@@ -50,6 +50,7 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 			},
 			Timeout: 5 * time.Second,
 		},
+		retry:               retry,
 		retryBackoffSeconds: retryBackoffSeconds,
 		host:                url,
 		logger:              logger,

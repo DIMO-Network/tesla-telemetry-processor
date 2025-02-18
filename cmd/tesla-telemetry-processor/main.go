@@ -59,7 +59,7 @@ func main() {
 
 	sdClient := pb_swallet.NewSyntheticWalletClient(sdConn)
 
-	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, settings.RetryBackoffSeconds, &logger)
+	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, settings.RetryBackoffSeconds, settings.DISRetryLimit, &logger)
 	if err != nil {
 		logger.Fatal().Err(err).Msg("failed to create DIS client")
 	}

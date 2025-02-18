@@ -4,6 +4,7 @@ image:
   pullPolicy: IfNotPresent
   tag: 0.1.1
 env:
+  LOG_LEVEL: info
   ENVIRONMENT: prod
   KAFKA_BROKERS: kafka-prod-dimo-kafka-kafka-brokers:9092
   DEVICES_GRPC_ADDR: devices-api-prod:8086
