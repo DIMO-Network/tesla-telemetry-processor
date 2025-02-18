@@ -86,6 +86,7 @@ func main() {
 	group, gCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
 		logger.Info().Msgf("starting batcher: batch duration %d seconds", settings.BatcherDurationSeconds)
+		logger.Info().Msgf("dis retry attempts: %d", settings.DISRetryLimit)
 		if err := proc.Batcher(gCtx, time.Duration(settings.BatcherDurationSeconds)*time.Second); err != nil {
 			return fmt.Errorf("batcher ended with error: %w", err)
 		}
