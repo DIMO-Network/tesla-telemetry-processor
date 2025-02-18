@@ -16,6 +16,10 @@ import (
 	"github.com/segmentio/ksuid"
 )
 
+const (
+	FleetTelemetryDataVersion = "fleet_telemetry/v1.0.0"
+)
+
 type BatchStore struct {
 	data                map[uint64]cloudevent.CloudEvent[teslaData]
 	disClient           *DISClient
@@ -76,12 +80,13 @@ func (b *BatchStore) Add(vehTknID uint64, payload VehicleData) {
 
 		vals = cloudevent.CloudEvent[teslaData]{
 			CloudEventHeader: cloudevent.CloudEventHeader{
-				ID:       ksuid.New().String(),
-				Source:   b.teslaConnectionAddr,
-				Producer: sdDID.String(),
-				Subject:  vDID.String(),
-				Time:     time.Now(),
-				Type:     cloudevent.TypeStatus,
+				ID:          ksuid.New().String(),
+				Source:      b.teslaConnectionAddr,
+				Producer:    sdDID.String(),
+				Subject:     vDID.String(),
+				Time:        time.Now(),
+				Type:        cloudevent.TypeStatus,
+				DataVersion: FleetTelemetryDataVersion,
 			},
 		}
 
