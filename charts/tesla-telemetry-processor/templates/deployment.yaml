@@ -45,6 +45,8 @@ spec:
           envFrom:
           - configMapRef:
               name: {{ include "tesla-telemetry-processor.fullname" . }}-config
+          - secretRef:
+              name: {{ include "tesla-telemetry-processor.fullname" . }}-secret
           env:
           - name: MQTT_CLIENT_ID
             valueFrom:
