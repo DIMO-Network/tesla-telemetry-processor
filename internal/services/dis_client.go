@@ -65,7 +65,7 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 	for i := range d.retry {
 		resp, err := d.client.Do(req)
 		if err != nil {
-			d.logger.Err(err).Int("retryAttempt", i).Int("retryLimit", d.retry).Msgf("failed to send http request to DIS. retrying in %d seconds", d.retryBackoffSeconds)
+			d.logger.Err(err).Int("retryAttempt", i).Msgf("failed to send http request to DIS. retrying in %d seconds", d.retryBackoffSeconds)
 			time.Sleep(time.Duration(d.retryBackoffSeconds) * time.Second)
 			continue
 		}

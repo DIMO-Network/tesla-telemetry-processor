@@ -31,6 +31,8 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]VehicleInfos, er
 
 	vehInfos, ok := v.data[vin]
 	if !ok {
+		v.logger.Debug().Msgf("vin %s not in mapping, fetching from user devices", vin)
+
 		// todo(ae): revisit this logic
 		// do we expect to get an array back from dev or will we just get
 		// any random token id associated with that vin?
