@@ -97,7 +97,8 @@ func (b *BatchStore) SendData(ctx context.Context) {
 	defer b.mu.RUnlock()
 
 	var wg sync.WaitGroup
-	for _, cloudEventPayload := range b.data {
+	for vehTkn, cloudEventPayload := range b.data {
+		b.logger.Debug().Msgf("sending %d payloads from %d", vehTkn, len(cloudEventPayload.Data.Payloads))
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

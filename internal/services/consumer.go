@@ -80,7 +80,7 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 				p.logger.Warn().Str("vin", vin).Msg("invalid vin length. skipping.")
 				continue
 			}
-
+			p.logger.Debug().Msgf("recieved data from vin: %s", vin)
 			vehInfos, err := p.vinMap.AddOrFetch(session.Context(), vin)
 			if err != nil {
 				p.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle infos by vin")
