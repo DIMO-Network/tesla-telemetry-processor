@@ -9,14 +9,14 @@ import (
 )
 
 type Processor struct {
-	pipe    chan VehicleData
+	pipe    chan VehMetaData
 	batcher *BatchStore
 	logger  *zerolog.Logger
 	vinMap  *VinMap
 }
 
 func NewProcessor(
-	pipe chan VehicleData,
+	pipe chan VehMetaData,
 	batcher *BatchStore,
 	vinMap *VinMap,
 	logger *zerolog.Logger) *Processor {
@@ -28,21 +28,17 @@ func NewProcessor(
 	}
 }
 
-type VehicleInfos struct {
-	vehicleTknID   uint64
-	walletChildNum uint64
-	synDevTknID    uint64
-}
-
-type VehicleData struct {
+type VehMetaData struct {
 	vehicleTknID   uint64
 	walletChildNum uint64
 	synDevTknID    uint64
 	data           []byte
+	markMessage    func()
 }
 
-type teslaData struct {
+type ceData struct {
 	Payloads       [][]byte `json:"payloads"`
+	MarkMessages   []func() `json:"-"`
 	walletChildNum uint64   `json:"-"`
 }
 
@@ -91,18 +87,18 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 				select {
 				case <-session.Context().Done():
 					return nil
-				case p.pipe <- VehicleData{
+				case p.pipe <- VehMetaData{
 					vehicleTknID:   veh.vehicleTknID,
 					walletChildNum: veh.walletChildNum,
 					synDevTknID:    veh.synDevTknID,
 					data:           msg.Value,
+					markMessage: func() {
+						session.MarkMessage(msg, "")
+					},
 				}:
-					// vehicle data sent to batcher
 				}
 			}
 
-			session.MarkMessage(msg, "")
-			// TODO(ae): mark messages once batches have gone out
 		}
 	}
 }

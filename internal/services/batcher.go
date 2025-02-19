@@ -21,7 +21,7 @@ const (
 )
 
 type BatchStore struct {
-	data                map[uint64]cloudevent.CloudEvent[teslaData]
+	data                map[uint64]cloudevent.CloudEvent[ceData]
 	disClient           *DISClient
 	swalletClient       pb_swallet.SyntheticWalletClient
 	vehicleContract     common.Address
@@ -42,7 +42,7 @@ func NewBatcher(
 	logger *zerolog.Logger,
 ) *BatchStore {
 	return &BatchStore{
-		data:                map[uint64]cloudevent.CloudEvent[teslaData]{},
+		data:                map[uint64]cloudevent.CloudEvent[ceData]{},
 		disClient:           disClient,
 		swalletClient:       swalletClient,
 		vehicleContract:     vehicleContract,
@@ -57,43 +57,48 @@ func (b *BatchStore) Reset() {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 
-	b.data = map[uint64]cloudevent.CloudEvent[teslaData]{}
+	b.data = map[uint64]cloudevent.CloudEvent[ceData]{}
 }
 
-func (b *BatchStore) Add(vehTknID uint64, payload VehicleData) {
+func (b *BatchStore) generateCEData(vehTknID uint64, payload VehMetaData) cloudevent.CloudEvent[ceData] {
+	vDID := cloudevent.NFTDID{
+		ChainID:         uint64(b.chainID),
+		ContractAddress: b.vehicleContract,
+		TokenID:         uint32(payload.vehicleTknID),
+	}
+
+	sdDID := cloudevent.NFTDID{
+		ChainID:         uint64(b.chainID),
+		ContractAddress: b.synthDeviceContract,
+		TokenID:         uint32(payload.synDevTknID),
+	}
+
+	return cloudevent.CloudEvent[ceData]{
+		CloudEventHeader: cloudevent.CloudEventHeader{
+			ID:          ksuid.New().String(),
+			Source:      b.teslaConnectionAddr,
+			Producer:    sdDID.String(),
+			Subject:     vDID.String(),
+			Time:        time.Now(),
+			Type:        cloudevent.TypeStatus,
+			DataVersion: FleetTelemetryDataVersion,
+		},
+	}
+
+}
+
+func (b *BatchStore) Add(vehTknID uint64, payload VehMetaData) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	vals, ok := b.data[vehTknID]
 	if !ok {
-		vDID := cloudevent.NFTDID{
-			ChainID:         uint64(b.chainID),
-			ContractAddress: b.vehicleContract,
-			TokenID:         uint32(payload.vehicleTknID),
-		}
-
-		sdDID := cloudevent.NFTDID{
-			ChainID:         uint64(b.chainID),
-			ContractAddress: b.synthDeviceContract,
-			TokenID:         uint32(payload.synDevTknID),
-		}
-
-		vals = cloudevent.CloudEvent[teslaData]{
-			CloudEventHeader: cloudevent.CloudEventHeader{
-				ID:          ksuid.New().String(),
-				Source:      b.teslaConnectionAddr,
-				Producer:    sdDID.String(),
-				Subject:     vDID.String(),
-				Time:        time.Now(),
-				Type:        cloudevent.TypeStatus,
-				DataVersion: FleetTelemetryDataVersion,
-			},
-		}
-
+		vals = b.generateCEData(vehTknID, payload)
 		vals.Data.walletChildNum = payload.walletChildNum
 	}
 
 	vals.Data.Payloads = append(vals.Data.Payloads, payload.data)
+	vals.Data.MarkMessages = append(vals.Data.MarkMessages, payload.markMessage)
 	b.data[vehTknID] = vals
 }
 
@@ -107,8 +112,14 @@ func (b *BatchStore) SendData(ctx context.Context) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := b.signAndSendStatus(ctx, cloudEventPayload); err != nil {
+			err := b.signAndSendStatus(ctx, cloudEventPayload)
+			if err != nil {
 				b.logger.Err(err).Msgf("failed signing and sending status: %s", cloudEventPayload.Subject)
+				return
+			}
+
+			for _, markMsg := range cloudEventPayload.Data.MarkMessages {
+				markMsg()
 			}
 		}()
 	}
@@ -116,7 +127,7 @@ func (b *BatchStore) SendData(ctx context.Context) {
 	wg.Wait()
 }
 
-func (b *BatchStore) signAndSendStatus(ctx context.Context, data cloudevent.CloudEvent[teslaData]) error {
+func (b *BatchStore) signAndSendStatus(ctx context.Context, data cloudevent.CloudEvent[ceData]) error {
 	b.logger.Info().Msg("sending status to dis")
 
 	bts, err := b.signPayload(ctx, data)
@@ -131,7 +142,7 @@ func (b *BatchStore) signAndSendStatus(ctx context.Context, data cloudevent.Clou
 	return nil
 }
 
-func (b *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent[teslaData]) ([]byte, error) {
+func (b *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent[ceData]) ([]byte, error) {
 	dataBytes, err := json.Marshal(data.Data)
 	if err != nil {
 		return nil, err
