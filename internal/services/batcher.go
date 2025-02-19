@@ -20,16 +20,26 @@ const (
 	FleetTelemetryDataVersion = "fleet_telemetry/v1.0.0"
 )
 
-type BatchStore struct {
-	data                map[uint64]cloudevent.CloudEvent[ceData]
-	disClient           *DISClient
-	swalletClient       pb_swallet.SyntheticWalletClient
-	vehicleContract     common.Address
-	synthDeviceContract common.Address
-	teslaConnectionAddr string
-	chainID             int
-	logger              *zerolog.Logger
-	mu                  sync.RWMutex
+type VehMetaData struct {
+	vehicleTknID   uint64
+	walletChildNum uint64
+	synDevTknID    uint64
+	data           []byte
+	markMessage    func()
+	timer          *time.Timer
+}
+
+type Batcher struct {
+	data                   map[uint64]cloudevent.CloudEvent[ceData]
+	disClient              *DISClient
+	swalletClient          pb_swallet.SyntheticWalletClient
+	vehicleContract        common.Address
+	synthDeviceContract    common.Address
+	teslaConnectionAddr    string
+	chainID                int
+	batcherDurationSeconds int
+	logger                 *zerolog.Logger
+	mu                     sync.RWMutex
 }
 
 func NewBatcher(
@@ -40,8 +50,8 @@ func NewBatcher(
 	teslaConnectionAddr string,
 	chainID int,
 	logger *zerolog.Logger,
-) *BatchStore {
-	return &BatchStore{
+) *Batcher {
+	return &Batcher{
 		data:                map[uint64]cloudevent.CloudEvent[ceData]{},
 		disClient:           disClient,
 		swalletClient:       swalletClient,
@@ -53,14 +63,7 @@ func NewBatcher(
 	}
 }
 
-func (b *BatchStore) Reset() {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-
-	b.data = map[uint64]cloudevent.CloudEvent[ceData]{}
-}
-
-func (b *BatchStore) generateCEData(vehTknID uint64, payload VehMetaData) cloudevent.CloudEvent[ceData] {
+func (b *Batcher) generateCEData(ctx context.Context, vehTknID uint64, payload VehMetaData) cloudevent.CloudEvent[ceData] {
 	vDID := cloudevent.NFTDID{
 		ChainID:         uint64(b.chainID),
 		ContractAddress: b.vehicleContract,
@@ -87,14 +90,17 @@ func (b *BatchStore) generateCEData(vehTknID uint64, payload VehMetaData) cloude
 
 }
 
-func (b *BatchStore) Add(vehTknID uint64, payload VehMetaData) {
+func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
 	vals, ok := b.data[vehTknID]
 	if !ok {
-		vals = b.generateCEData(vehTknID, payload)
+		vals = b.generateCEData(ctx, vehTknID, payload)
 		vals.Data.walletChildNum = payload.walletChildNum
+		vals.Data.batchTimer = time.AfterFunc(time.Duration(b.batcherDurationSeconds)*time.Second, func() {
+			b.SendVehicleData(ctx, vehTknID)
+		})
 	}
 
 	vals.Data.Payloads = append(vals.Data.Payloads, payload.data)
@@ -102,32 +108,32 @@ func (b *BatchStore) Add(vehTknID uint64, payload VehMetaData) {
 	b.data[vehTknID] = vals
 }
 
-func (b *BatchStore) SendData(ctx context.Context) {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
+func (b *Batcher) SendVehicleData(ctx context.Context, vehTknID uint64) {
+	b.mu.Lock()
 
-	var wg sync.WaitGroup
-	for vehTkn, cloudEventPayload := range b.data {
-		b.logger.Debug().Msgf("sending %d payloads from token id %d", len(cloudEventPayload.Data.Payloads), vehTkn)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			err := b.signAndSendStatus(ctx, cloudEventPayload)
-			if err != nil {
-				b.logger.Err(err).Msgf("failed signing and sending status: %s", cloudEventPayload.Subject)
-				return
-			}
-
-			for _, markMsg := range cloudEventPayload.Data.MarkMessages {
-				markMsg()
-			}
-		}()
+	batchedData, ok := b.data[vehTknID]
+	if !ok {
+		b.logger.Info().Msgf("no data to send for vehicle %d", vehTknID)
+		b.mu.Unlock() // unlocking here so we don't leave this in a locked state!
+		return
 	}
 
-	wg.Wait()
+	delete(b.data, vehTknID)
+	b.mu.Unlock() // unlocking here so we can keep batching new statuses while signing/ sending
+
+	b.logger.Debug().Msgf("sending %d payloads from token id %d", len(batchedData.Data.Payloads), vehTknID)
+	err := b.signAndSendStatus(ctx, batchedData)
+	if err != nil {
+		b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedData.Subject)
+		return // messages are not marked; will be redelivered
+	}
+
+	for _, markMsg := range batchedData.Data.MarkMessages {
+		markMsg()
+	}
 }
 
-func (b *BatchStore) signAndSendStatus(ctx context.Context, data cloudevent.CloudEvent[ceData]) error {
+func (b *Batcher) signAndSendStatus(ctx context.Context, data cloudevent.CloudEvent[ceData]) error {
 	b.logger.Info().Msg("sending status to dis")
 
 	bts, err := b.signPayload(ctx, data)
@@ -142,7 +148,7 @@ func (b *BatchStore) signAndSendStatus(ctx context.Context, data cloudevent.Clou
 	return nil
 }
 
-func (b *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent[ceData]) ([]byte, error) {
+func (b *Batcher) signPayload(ctx context.Context, data cloudevent.CloudEvent[ceData]) ([]byte, error) {
 	dataBytes, err := json.Marshal(data.Data)
 	if err != nil {
 		return nil, err
@@ -168,4 +174,13 @@ func (b *BatchStore) signPayload(ctx context.Context, data cloudevent.CloudEvent
 	}
 
 	return json.Marshal(event)
+}
+
+func (b *Batcher) StopAllTimers() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	for _, batcher := range b.data {
+		batcher.Data.batchTimer.Stop()
+	}
 }
