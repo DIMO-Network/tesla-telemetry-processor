@@ -26,7 +26,6 @@ type VehMetaData struct {
 	synDevTknID    uint64
 	data           []byte
 	markMessage    func()
-	timer          *time.Timer
 }
 
 type Batcher struct {
