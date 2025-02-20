@@ -8,25 +8,28 @@ import (
 )
 
 type Processor struct {
-	batcher *Batcher
-	logger  *zerolog.Logger
-	vinMap  *VinMap
+	batcher             *Batcher
+	vinMap              *VinMap
+	teslaTelemetryTopic string
+	logger              *zerolog.Logger
 }
 
 func NewProcessor(
 	batcher *Batcher,
 	vinMap *VinMap,
+	teslaTelemetryTopic string,
 	logger *zerolog.Logger) *Processor {
 	return &Processor{
-		batcher: batcher,
-		vinMap:  vinMap,
-		logger:  logger,
+		batcher:             batcher,
+		vinMap:              vinMap,
+		teslaTelemetryTopic: teslaTelemetryTopic,
+		logger:              logger,
 	}
 }
 
 type ceData struct {
 	Payloads       [][]byte    `json:"payloads"`
-	MarkMessages   []func()    `json:"-"`
+	UpdateOffset   func()      `json:"-"`
 	walletChildNum uint64      `json:"-"`
 	batchTimer     *time.Timer `json:"-"`
 }
@@ -68,8 +71,8 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 						walletChildNum: veh.walletChildNum,
 						synDevTknID:    veh.synDevTknID,
 						data:           msg.Value,
-						markMessage: func() {
-							session.MarkMessage(msg, "")
+						updateOffset: func() {
+							session.MarkOffset(p.teslaTelemetryTopic, msg.Partition, msg.Offset+1, "")
 						},
 					})
 			}

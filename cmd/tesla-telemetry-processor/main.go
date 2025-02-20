@@ -78,7 +78,7 @@ func main() {
 
 	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, settings.BatcherDurationSeconds, &logger)
 	vinMap := services.NewVinMap(udClient, &logger)
-	proc := services.NewProcessor(batch, vinMap, &logger)
+	proc := services.NewProcessor(batch, vinMap, settings.TeslaTelemetryTopic, &logger)
 
 	group, gCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {

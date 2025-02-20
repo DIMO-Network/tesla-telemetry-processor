@@ -25,7 +25,7 @@ type VehMetaData struct {
 	walletChildNum uint64
 	synDevTknID    uint64
 	data           []byte
-	markMessage    func()
+	updateOffset   func()
 }
 
 type Batcher struct {
@@ -105,7 +105,7 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 	}
 
 	vals.Data.Payloads = append(vals.Data.Payloads, payload.data)
-	vals.Data.MarkMessages = append(vals.Data.MarkMessages, payload.markMessage)
+	vals.Data.UpdateOffset = payload.updateOffset
 	b.data[vehTknID] = vals
 }
 
@@ -129,9 +129,8 @@ func (b *Batcher) SendVehicleData(ctx context.Context, vehTknID uint64) {
 		return // messages are not marked; will be redelivered
 	}
 
-	for _, markMsg := range batchedData.Data.MarkMessages {
-		markMsg()
-	}
+	batchedData.Data.UpdateOffset()
+
 }
 
 func (b *Batcher) signAndSendStatus(ctx context.Context, data cloudevent.CloudEvent[ceData]) error {
