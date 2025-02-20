@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/rs/zerolog"
 )
 
@@ -57,6 +59,9 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 }
 
 func (d *DISClient) Send(ctx context.Context, data []byte) error {
+	timer := prometheus.NewTimer(batchRequestDuration)
+	defer timer.ObserveDuration()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.host.String(), bytes.NewBuffer(data))
 	if err != nil {
 		return err
@@ -85,3 +90,12 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 
 	return fmt.Errorf("failed to send data to DIS: retry limit %d exceeded", d.retry)
 }
+
+var batchRequestDuration = promauto.NewHistogram(
+	prometheus.HistogramOpts{
+		Namespace: "tesla_telemetry_processor",
+		Subsystem: "tesla",
+		Name:      "batch_request_duration_seconds",
+		Buckets:   []float64{.5, 1, 2.5, 5, 10, 25, 50, 100, 250, 500},
+	},
+)
