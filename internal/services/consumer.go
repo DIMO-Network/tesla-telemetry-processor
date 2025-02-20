@@ -50,30 +50,28 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 				continue
 			}
 			p.logger.Debug().Msgf("recieved data from vin: %s", vin)
-			vehInfos, err := p.vinMap.AddOrFetch(session.Context(), vin)
+			veh, err := p.vinMap.AddOrFetch(session.Context(), vin)
 			if err != nil {
 				p.logger.Err(err).Str("vin", vin).Msg("failed to fetch vehicle infos by vin")
 				continue
 			}
 
-			for _, veh := range vehInfos {
-				select {
-				case <-session.Context().Done():
-					return nil
-				default:
-					p.batcher.Add(
-						session.Context(),
-						veh.vehicleTknID,
-						VehMetaData{
-							vehicleTknID:   veh.vehicleTknID,
-							walletChildNum: veh.walletChildNum,
-							synDevTknID:    veh.synDevTknID,
-							data:           msg.Value,
-							markMessage: func() {
-								session.MarkMessage(msg, "")
-							},
-						})
-				}
+			select {
+			case <-session.Context().Done():
+				return nil
+			default:
+				p.batcher.Add(
+					session.Context(),
+					veh.vehicleTknID,
+					VehMetaData{
+						vehicleTknID:   veh.vehicleTknID,
+						walletChildNum: veh.walletChildNum,
+						synDevTknID:    veh.synDevTknID,
+						data:           msg.Value,
+						markMessage: func() {
+							session.MarkMessage(msg, "")
+						},
+					})
 			}
 
 		}

@@ -48,17 +48,19 @@ func NewBatcher(
 	synthDeviceContract common.Address,
 	teslaConnectionAddr string,
 	chainID int,
+	batcherDurationSeconds int,
 	logger *zerolog.Logger,
 ) *Batcher {
 	return &Batcher{
-		data:                map[uint64]cloudevent.CloudEvent[ceData]{},
-		disClient:           disClient,
-		swalletClient:       swalletClient,
-		vehicleContract:     vehicleContract,
-		synthDeviceContract: synthDeviceContract,
-		teslaConnectionAddr: teslaConnectionAddr,
-		chainID:             chainID,
-		logger:              logger,
+		data:                   map[uint64]cloudevent.CloudEvent[ceData]{},
+		disClient:              disClient,
+		swalletClient:          swalletClient,
+		vehicleContract:        vehicleContract,
+		synthDeviceContract:    synthDeviceContract,
+		teslaConnectionAddr:    teslaConnectionAddr,
+		chainID:                chainID,
+		batcherDurationSeconds: batcherDurationSeconds,
+		logger:                 logger,
 	}
 }
 

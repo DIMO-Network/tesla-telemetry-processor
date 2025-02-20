@@ -76,7 +76,7 @@ func main() {
 		logger.Fatal().Err(err).Msg("error creating consumer from client")
 	}
 
-	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
+	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, settings.BatcherDurationSeconds, &logger)
 	vinMap := services.NewVinMap(udClient, &logger)
 	proc := services.NewProcessor(batch, vinMap, &logger)
 
