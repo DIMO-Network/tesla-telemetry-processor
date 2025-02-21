@@ -3,8 +3,6 @@ package services
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -22,20 +20,20 @@ type DISClient struct {
 }
 
 func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host string, retryBackoffSeconds int, retry int, logger *zerolog.Logger) (*DISClient, error) {
-	teslaDISCert, err := tls.X509KeyPair([]byte(teslaDISClientTLSCert), []byte(teslaDISClientTLSKey))
-	if err != nil {
-		return nil, fmt.Errorf("failed to create cert key pair: %w", err)
-	}
+	// teslaDISCert, err := tls.X509KeyPair([]byte(teslaDISClientTLSCert), []byte(teslaDISClientTLSKey))
+	// if err != nil {
+	// 	return nil, fmt.Errorf("failed to create cert key pair: %w", err)
+	// }
 
-	disCertPool := x509.NewCertPool()
-	if ok := disCertPool.AppendCertsFromPEM([]byte(disCACert)); !ok {
-		return nil, fmt.Errorf("failed to parse certificates: %w", err)
-	}
+	// disCertPool := x509.NewCertPool()
+	// if ok := disCertPool.AppendCertsFromPEM([]byte(disCACert)); !ok {
+	// 	return nil, fmt.Errorf("failed to parse certificates: %w", err)
+	// }
 
-	teslaDISTLSConf := tls.Config{
-		Certificates: []tls.Certificate{teslaDISCert},
-		RootCAs:      disCertPool,
-	}
+	// teslaDISTLSConf := tls.Config{
+	// 	Certificates: []tls.Certificate{teslaDISCert},
+	// 	RootCAs:      disCertPool,
+	// }
 
 	url, err := url.ParseRequestURI(host)
 	if err != nil {
@@ -45,7 +43,7 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 	return &DISClient{
 		client: &http.Client{
 			Transport: &http.Transport{
-				TLSClientConfig: &teslaDISTLSConf,
+				// TLSClientConfig: &teslaDISTLSConf,
 			},
 			Timeout: 5 * time.Second,
 		},

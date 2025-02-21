@@ -3,8 +3,9 @@ package services
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,27 +27,28 @@ type VehMetaData struct {
 	walletChildNum uint64
 	synDevTknID    uint64
 	data           []byte
-	updateOffset   func()
+	offset         int64
+	partition      int32
 }
 
 type Batcher struct {
-	data                   map[uint64]batch
-	disClient              *DISClient
-	swalletClient          pb_swallet.SyntheticWalletClient
-	vehicleContract        common.Address
-	synthDeviceContract    common.Address
-	teslaConnectionAddr    string
-	chainID                int
-	batcherDurationSeconds int
-	logger                 *zerolog.Logger
-	mu                     sync.RWMutex
+	batchByTokenID      map[uint64]batch
+	disClient           *DISClient
+	swalletClient       pb_swallet.SyntheticWalletClient
+	vehicleContract     common.Address
+	synthDeviceContract common.Address
+	teslaConnectionAddr string
+	chainID             int
+	logger              *zerolog.Logger
+	mu                  sync.RWMutex
 }
 
 type batch struct {
 	cloudEvent     cloudevent.CloudEvent[ceData]
 	batchTimer     *time.Timer
 	walletChildNum uint64
-	UpdateOffset   func()
+	offset         []int64
+	partition      int32
 }
 
 type ceData struct {
@@ -60,90 +62,69 @@ func NewBatcher(
 	synthDeviceContract common.Address,
 	teslaConnectionAddr string,
 	chainID int,
-	batcherDurationSeconds int,
 	logger *zerolog.Logger,
 ) *Batcher {
 	return &Batcher{
-		data:                   map[uint64]batch{},
-		disClient:              disClient,
-		swalletClient:          swalletClient,
-		vehicleContract:        vehicleContract,
-		synthDeviceContract:    synthDeviceContract,
-		teslaConnectionAddr:    teslaConnectionAddr,
-		chainID:                chainID,
-		batcherDurationSeconds: batcherDurationSeconds,
-		logger:                 logger,
+		batchByTokenID:      map[uint64]batch{},
+		disClient:           disClient,
+		swalletClient:       swalletClient,
+		vehicleContract:     vehicleContract,
+		synthDeviceContract: synthDeviceContract,
+		teslaConnectionAddr: teslaConnectionAddr,
+		chainID:             chainID,
+		logger:              logger,
 	}
 }
 
-func (b *Batcher) generateCloudEvent(payload VehMetaData) batch {
-	vDID := cloudevent.NFTDID{
-		ChainID:         uint64(b.chainID),
-		ContractAddress: b.vehicleContract,
-		TokenID:         uint32(payload.vehicleTknID),
-	}
+func (b *Batcher) Reset() {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
 
-	sdDID := cloudevent.NFTDID{
-		ChainID:         uint64(b.chainID),
-		ContractAddress: b.synthDeviceContract,
-		TokenID:         uint32(payload.synDevTknID),
-	}
-
-	return batch{
-		cloudEvent: cloudevent.CloudEvent[ceData]{
-			CloudEventHeader: cloudevent.CloudEventHeader{
-				ID:          ksuid.New().String(),
-				Source:      b.teslaConnectionAddr,
-				Producer:    sdDID.String(),
-				Subject:     vDID.String(),
-				Time:        time.Now(),
-				Type:        cloudevent.TypeStatus,
-				DataVersion: FleetTelemetryDataVersion,
-			},
-		},
-	}
-
+	b.batchByTokenID = map[uint64]batch{}
 }
 
 func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	event, ok := b.data[vehTknID]
+	event, ok := b.batchByTokenID[vehTknID]
 	if !ok {
 		event = b.generateCloudEvent(payload)
 		event.walletChildNum = payload.walletChildNum
-		event.batchTimer = time.AfterFunc(time.Duration(b.batcherDurationSeconds)*time.Second, func() {
-			b.SendVehicleData(ctx, vehTknID)
-		})
 	}
 
 	event.cloudEvent.Data.Payloads = append(event.cloudEvent.Data.Payloads, payload.data)
-	event.UpdateOffset = payload.updateOffset
-	b.data[vehTknID] = event
+	event.offset = append(event.offset, payload.offset)
+	event.partition = payload.partition
+	b.batchByTokenID[vehTknID] = event
 }
 
-func (b *Batcher) SendVehicleData(ctx context.Context, vehTknID uint64) {
+func (b *Batcher) SendData(ctx context.Context) (int, error) {
 	b.mu.Lock()
+	defer b.mu.Unlock()
 
-	batchedCloudEvent, ok := b.data[vehTknID]
-	if !ok {
-		b.logger.Err(errors.New("no stored payloads")).Uint64("vehicleTokenID", vehTknID).Msg("failed to send vehicle data")
-		b.mu.Unlock() // unlocking here so we don't leave this in a locked state!
-		return
+	if len(b.batchByTokenID) == 0 {
+		b.logger.Debug().Msg("no data to send")
+		return -1, nil
 	}
 
-	delete(b.data, vehTknID)
-	b.mu.Unlock() // unlocking here so we can keep batching new statuses while signing/ sending
+	lowestOffset := math.MaxInt64
+	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
+		err := b.signAndSendStatus(ctx, batchedCloudEvent)
+		if err != nil {
+			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
+			return lowestOffset, err // messages are not marked; will be redelivered
+		}
 
-	b.logger.Debug().Msgf("sending %d payloads from token id %d", len(batchedCloudEvent.cloudEvent.Data.Payloads), vehTknID)
-	err := b.signAndSendStatus(ctx, batchedCloudEvent)
-	if err != nil {
-		b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
-		return // messages are not marked; will be redelivered
+		min := int(slices.Min(batchedCloudEvent.offset))
+		if min < int(lowestOffset) {
+			lowestOffset = min
+		}
+
+		delete(b.batchByTokenID, vehTknID)
 	}
 
-	batchedCloudEvent.UpdateOffset()
+	return lowestOffset, nil
 }
 
 func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {
@@ -189,11 +170,31 @@ func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) 
 	return json.Marshal(event)
 }
 
-func (b *Batcher) StopAllTimers() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	for _, batcher := range b.data {
-		batcher.batchTimer.Stop()
+func (b *Batcher) generateCloudEvent(payload VehMetaData) batch {
+	vDID := cloudevent.NFTDID{
+		ChainID:         uint64(b.chainID),
+		ContractAddress: b.vehicleContract,
+		TokenID:         uint32(payload.vehicleTknID),
 	}
+
+	sdDID := cloudevent.NFTDID{
+		ChainID:         uint64(b.chainID),
+		ContractAddress: b.synthDeviceContract,
+		TokenID:         uint32(payload.synDevTknID),
+	}
+
+	return batch{
+		cloudEvent: cloudevent.CloudEvent[ceData]{
+			CloudEventHeader: cloudevent.CloudEventHeader{
+				ID:          ksuid.New().String(),
+				Source:      b.teslaConnectionAddr,
+				Producer:    sdDID.String(),
+				Subject:     vDID.String(),
+				Time:        time.Now(),
+				Type:        cloudevent.TypeStatus,
+				DataVersion: FleetTelemetryDataVersion,
+			},
+		},
+	}
+
 }

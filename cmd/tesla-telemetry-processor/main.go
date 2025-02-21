@@ -76,15 +76,12 @@ func main() {
 		logger.Fatal().Err(err).Msg("error creating consumer from client")
 	}
 
-	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, settings.BatcherDurationSeconds, &logger)
+	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
 	vinMap := services.NewVinMap(udClient, &logger)
-	proc := services.NewProcessor(batch, vinMap, settings.TeslaTelemetryTopic, &logger)
+	proc := services.NewProcessor(batch, vinMap, settings.TeslaTelemetryTopic, settings.BatcherDurationSeconds, &logger)
 
 	group, gCtx := errgroup.WithContext(ctx)
 	group.Go(func() error {
-		// always stop all timers before exiting
-		// ensures batches are only sent once
-		defer batch.StopAllTimers()
 		for {
 			logger.Info().Msgf("starting consumer: %s", settings.TeslaTelemetryTopic)
 			if err := consumer.Consume(gCtx, strings.Split(settings.TeslaTelemetryTopic, ","), proc); err != nil {
