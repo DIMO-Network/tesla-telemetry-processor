@@ -1,8 +1,6 @@
 package services
 
 import (
-	"time"
-
 	"github.com/IBM/sarama"
 	"github.com/rs/zerolog"
 )
@@ -25,13 +23,6 @@ func NewProcessor(
 		teslaTelemetryTopic: teslaTelemetryTopic,
 		logger:              logger,
 	}
-}
-
-type ceData struct {
-	Payloads       [][]byte    `json:"payloads"`
-	UpdateOffset   func()      `json:"-"`
-	walletChildNum uint64      `json:"-"`
-	batchTimer     *time.Timer `json:"-"`
 }
 
 func (p Processor) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
