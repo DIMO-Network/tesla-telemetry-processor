@@ -42,7 +42,7 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			select {
 			case <-session.Context().Done():
 				return
-			case <-time.After(p.waitFor): // wait for the data to be sent and then wait another X seconds....
+			case <-time.After(p.waitFor):
 				offset, err := p.batcher.SendData(session.Context())
 				if err != nil {
 					p.logger.Err(err).Msg("failed while sending data to dis, messages not marked")

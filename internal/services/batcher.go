@@ -48,7 +48,6 @@ type batch struct {
 	batchTimer     *time.Timer
 	walletChildNum uint64
 	offset         []int64
-	partition      int32
 }
 
 type ceData struct {
@@ -76,13 +75,6 @@ func NewBatcher(
 	}
 }
 
-func (b *Batcher) Reset() {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-
-	b.batchByTokenID = map[uint64]batch{}
-}
-
 func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -95,7 +87,6 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 
 	event.cloudEvent.Data.Payloads = append(event.cloudEvent.Data.Payloads, payload.data)
 	event.offset = append(event.offset, payload.offset)
-	event.partition = payload.partition
 	b.batchByTokenID[vehTknID] = event
 }
 
