@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sync"
 	"time"
 
@@ -87,7 +86,7 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 	b.batchByTokenID[vehTknID] = event
 }
 
-// SendData transmits data to DIS, returning the lowest offset on the partition that has been successfully sent
+// SendData transmits data to DIS, returning the highest offset on the partition that has been successfully sent
 func (b *Batcher) SendData(ctx context.Context) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -97,7 +96,7 @@ func (b *Batcher) SendData(ctx context.Context) (int, error) {
 		return -1, nil
 	}
 
-	lowestOffset := math.MaxInt64
+	var highestSentOffset int
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
 		err := b.signAndSendStatus(ctx, batchedCloudEvent)
 		if err != nil {
@@ -105,17 +104,15 @@ func (b *Batcher) SendData(ctx context.Context) (int, error) {
 			return 0, err // messages are not marked; will be redelivered
 		}
 
-		if len(batchedCloudEvent.offset) > 0 {
-			min := int(batchedCloudEvent.offset[0])
-			if min < lowestOffset {
-				lowestOffset = min
-			}
+		vehOffset := batchedCloudEvent.offset[len(batchedCloudEvent.offset)-1]
+		if vehOffset > int64(highestSentOffset) {
+			highestSentOffset = int(vehOffset)
 		}
 
 		delete(b.batchByTokenID, vehTknID)
 	}
 
-	return lowestOffset, nil
+	return highestSentOffset, nil
 }
 
 func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {
