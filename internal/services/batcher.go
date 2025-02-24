@@ -72,9 +72,6 @@ func NewBatcher(
 }
 
 func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
 	event, ok := b.batchByTokenID[vehTknID]
 	if !ok {
 		event = b.generateCloudEvent(payload)
@@ -88,9 +85,6 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 
 // SendData transmits data to DIS, returning the highest offset on the partition that has been successfully sent
 func (b *Batcher) SendData(ctx context.Context) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
 	if len(b.batchByTokenID) == 0 {
 		b.logger.Debug().Msg("no data to send")
 		return -1, nil

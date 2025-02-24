@@ -33,28 +33,43 @@ func NewProcessor(
 func (p Processor) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
 func (p Processor) Cleanup(_ sarama.ConsumerGroupSession) error { return nil }
 func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
-	markLastSent := func(offset int) {
-		session.MarkOffset(p.teslaTelemetryTopic, claim.Partition(), int64(offset)+1, "")
+	batcher := Batcher{
+		batchByTokenID:      map[uint64]batch{},
+		disClient:           p.batcher.disClient,
+		swalletClient:       p.batcher.swalletClient,
+		vehicleContract:     p.batcher.vehicleContract,
+		synthDeviceContract: p.batcher.synthDeviceContract,
+		teslaConnectionAddr: p.batcher.teslaConnectionAddr,
+		chainID:             p.batcher.chainID,
+		logger:              p.batcher.logger,
 	}
 
-	go func() {
-		for {
-			select {
-			case <-session.Context().Done():
-				return
-			case <-time.After(p.waitFor):
-				offset, err := p.batcher.SendData(session.Context())
-				if err != nil {
-					p.logger.Err(err).Msg("failed while sending data to dis, messages not marked")
-					continue
-				}
+	// markLastSent := func(offset int) {
+	// 	session.MarkOffset(p.teslaTelemetryTopic, claim.Partition(), int64(offset)+1, "")
+	// }
 
-				if offset > 0 {
-					markLastSent(offset)
-				}
-			}
-		}
-	}()
+	// go func() {
+	// 	for {
+	// 		select {
+	// 		case <-session.Context().Done():
+	// 			return
+	// 		case <-time.After(p.waitFor):
+	// 			offset, err := p.batcher.SendData(session.Context())
+	// 			if err != nil {
+	// 				p.logger.Err(err).Msg("failed while sending data to dis, messages not marked")
+	// 				continue
+	// 			}
+
+	// 			if offset > 0 {
+	// 				markLastSent(offset)
+	// 			}
+	// 		}
+	// 	}
+	// }()
+
+	ticker := time.NewTicker(20 * time.Second)
+
+	var lastOff int64 = -1
 
 	for {
 		select {
@@ -82,7 +97,7 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			case <-session.Context().Done():
 				return nil
 			default:
-				p.batcher.Add(
+				batcher.Add(
 					session.Context(),
 					veh.vehicleTknID,
 					VehMetaData{
@@ -93,7 +108,13 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 						offset:         msg.Offset,
 					})
 			}
-
+			lastOff = msg.Offset
+		case <-ticker.C:
+			batcher.SendData(session.Context())
+			if lastOff != -1 {
+				session.MarkOffset(claim.Topic(), claim.Partition(), lastOff+1, "xdd")
+			}
 		}
+
 	}
 }
