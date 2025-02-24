@@ -91,7 +91,6 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 						synDevTknID:    veh.synDevTknID,
 						data:           msg.Value,
 						offset:         msg.Offset,
-						partition:      msg.Partition,
 					})
 			}
 

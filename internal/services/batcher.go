@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"slices"
 	"sync"
 	"time"
 
@@ -28,7 +27,6 @@ type VehMetaData struct {
 	synDevTknID    uint64
 	data           []byte
 	offset         int64
-	partition      int32
 }
 
 type Batcher struct {
@@ -45,7 +43,6 @@ type Batcher struct {
 
 type batch struct {
 	cloudEvent     cloudevent.CloudEvent[ceData]
-	batchTimer     *time.Timer
 	walletChildNum uint64
 	offset         []int64
 }
@@ -90,6 +87,7 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 	b.batchByTokenID[vehTknID] = event
 }
 
+// SendData transmits data to DIS, returning the lowest offset on the partition that has been successfully sent
 func (b *Batcher) SendData(ctx context.Context) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -104,12 +102,14 @@ func (b *Batcher) SendData(ctx context.Context) (int, error) {
 		err := b.signAndSendStatus(ctx, batchedCloudEvent)
 		if err != nil {
 			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
-			return lowestOffset, err // messages are not marked; will be redelivered
+			return 0, err // messages are not marked; will be redelivered
 		}
 
-		min := int(slices.Min(batchedCloudEvent.offset))
-		if min < int(lowestOffset) {
-			lowestOffset = min
+		if len(batchedCloudEvent.offset) > 0 {
+			min := int(batchedCloudEvent.offset[0])
+			if min < lowestOffset {
+				lowestOffset = min
+			}
 		}
 
 		delete(b.batchByTokenID, vehTknID)
