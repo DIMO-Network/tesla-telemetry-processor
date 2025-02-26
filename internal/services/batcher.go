@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/DIMO-Network/model-garage/pkg/cloudevent"
@@ -37,7 +36,6 @@ type Batcher struct {
 	teslaConnectionAddr string
 	chainID             int
 	logger              *zerolog.Logger
-	mu                  sync.RWMutex
 }
 
 type batch struct {
@@ -84,29 +82,23 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 }
 
 // SendData transmits data to DIS, returning the highest offset on the partition that has been successfully sent
-func (b *Batcher) SendData(ctx context.Context) (int, error) {
+func (b *Batcher) SendData(ctx context.Context) error {
 	if len(b.batchByTokenID) == 0 {
 		b.logger.Debug().Msg("no data to send")
-		return -1, nil
+		return nil
 	}
 
-	var highestSentOffset int
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
 		err := b.signAndSendStatus(ctx, batchedCloudEvent)
 		if err != nil {
 			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
-			return 0, err // messages are not marked; will be redelivered
-		}
-
-		vehOffset := batchedCloudEvent.offset[len(batchedCloudEvent.offset)-1]
-		if vehOffset > int64(highestSentOffset) {
-			highestSentOffset = int(vehOffset)
+			return err // messages are not marked; will be redelivered
 		}
 
 		delete(b.batchByTokenID, vehTknID)
 	}
 
-	return highestSentOffset, nil
+	return nil
 }
 
 func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {

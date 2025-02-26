@@ -44,33 +44,8 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 		logger:              p.batcher.logger,
 	}
 
-	// markLastSent := func(offset int) {
-	// 	session.MarkOffset(p.teslaTelemetryTopic, claim.Partition(), int64(offset)+1, "")
-	// }
-
-	// go func() {
-	// 	for {
-	// 		select {
-	// 		case <-session.Context().Done():
-	// 			return
-	// 		case <-time.After(p.waitFor):
-	// 			offset, err := p.batcher.SendData(session.Context())
-	// 			if err != nil {
-	// 				p.logger.Err(err).Msg("failed while sending data to dis, messages not marked")
-	// 				continue
-	// 			}
-
-	// 			if offset > 0 {
-	// 				markLastSent(offset)
-	// 			}
-	// 		}
-	// 	}
-	// }()
-
 	ticker := time.NewTicker(20 * time.Second)
-
 	var lastOff int64 = -1
-
 	for {
 		select {
 		case <-session.Context().Done():
@@ -110,11 +85,16 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			}
 			lastOff = msg.Offset
 		case <-ticker.C:
-			batcher.SendData(session.Context())
+			err := batcher.SendData(session.Context())
+			if err != nil {
+				p.logger.Err(err).Msg("failed to send messages to DIS")
+				continue
+			}
+
 			if lastOff != -1 {
-				session.MarkOffset(claim.Topic(), claim.Partition(), lastOff+1, "xdd")
+				session.MarkOffset(claim.Topic(), claim.Partition(), lastOff+1, "")
+
 			}
 		}
-
 	}
 }
