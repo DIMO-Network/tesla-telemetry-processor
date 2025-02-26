@@ -44,7 +44,7 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 		logger:              p.batcher.logger,
 	}
 
-	ticker := time.NewTicker(20 * time.Second)
+	ticker := time.NewTicker(p.waitFor)
 	var lastOff int64 = -1
 	for {
 		select {

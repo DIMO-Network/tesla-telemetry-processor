@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -88,17 +89,19 @@ func (b *Batcher) SendData(ctx context.Context) error {
 		return nil
 	}
 
+	var errs []error // send whatever we can to dis
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
 		err := b.signAndSendStatus(ctx, batchedCloudEvent)
 		if err != nil {
 			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
-			return err // messages are not marked; will be redelivered
+			errs = append(errs, fmt.Errorf("failed signing and sending status for %s: %w", batchedCloudEvent.cloudEvent.Subject, err))
+			continue
 		}
 
 		delete(b.batchByTokenID, vehTknID)
 	}
 
-	return nil
+	return errors.Join(errs...)
 }
 
 func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {
