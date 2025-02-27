@@ -24,11 +24,11 @@ var TotalWindowProcessingDuration = promauto.NewHistogramVec(
 	[]string{"status"},
 )
 
-var TotalBatchesToSend = promauto.NewCounter(
+var VehiclesTransmittingData = promauto.NewCounter(
 	prometheus.CounterOpts{
 		Namespace: "tesla_telemetry_processor",
 		Subsystem: "tesla",
-		Name:      "total_number_of_batches",
+		Name:      "vehicles_transmitting_data",
 	},
 )
 

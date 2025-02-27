@@ -86,10 +86,9 @@ func (b *Batcher) SendData(ctx context.Context) error {
 		return nil
 	}
 
-	metrics.TotalBatchesToSend.Add(float64(len(b.batchByTokenID)))
-
 	var errs error // send whatever we can to dis
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
+		metrics.VehiclesTransmittingData.Inc()
 		err := b.signAndSendStatus(ctx, batchedCloudEvent)
 		if err != nil {
 			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
