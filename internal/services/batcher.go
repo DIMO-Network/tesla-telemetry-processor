@@ -86,7 +86,7 @@ func (b *Batcher) SendData(ctx context.Context) error {
 		return nil
 	}
 
-	metrics.TotalBatchesToSend.Inc()
+	metrics.TotalBatchesToSend.Add(float64(len(b.batchByTokenID)))
 
 	var errs error // send whatever we can to dis
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
@@ -119,7 +119,7 @@ func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {
 }
 
 func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) {
-	metrics.BatchSize.Inc()
+	metrics.BatchSize.Add(float64(len(batch.cloudEvent.Data.Payloads)))
 	dataBytes, err := json.Marshal(batch.cloudEvent.Data)
 	if err != nil {
 		return nil, err
