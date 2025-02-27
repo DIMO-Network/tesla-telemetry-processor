@@ -46,7 +46,6 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 	}
 
 	ticker := time.NewTicker(p.waitFor)
-	p.logger.Debug().Msgf("setting ticker: %+v", p.waitFor)
 	var lastOff int64 = -1
 	for {
 		select {
@@ -57,7 +56,7 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 				p.logger.Info().Msg("message channel closed")
 				return nil
 			}
-			p.logger.Debug().Msgf("recieved data: %s %s", string(msg.Key), string(msg.Value))
+
 			vin := string(msg.Key)
 			if len(vin) != 17 {
 				p.logger.Warn().Str("vin", vin).Msg("invalid vin length. skipping.")
