@@ -23,7 +23,7 @@ securityContext:
 env:
   ENVIRONMENT: dev
   MON_PORT: '8888'
-  LOG_LEVEL: debug
+  LOG_LEVEL: info
   DIS_RETRY_LIMIT: 3
   KAFKA_BROKERS: kafka-dev-dimo-kafka-kafka-brokers:9092
   TESLA_TELEMETRY_TOPIC: topic.device.integration.ingest.tesla_V
