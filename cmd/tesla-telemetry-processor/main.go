@@ -3,12 +3,10 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
 	"github.com/DIMO-Network/shared"
@@ -78,21 +76,11 @@ func main() {
 		logger.Fatal().Err(err).Msg("error creating consumer from client")
 	}
 
-	pipe := make(chan services.VehicleData, 1)
 	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
 	vinMap := services.NewVinMap(udClient, &logger)
-	proc := services.NewProcessor(pipe, batch, vinMap, &logger)
+	proc := services.NewProcessor(batch, vinMap, settings.TeslaTelemetryTopic, settings.BatcherDurationSeconds, &logger)
 
 	group, gCtx := errgroup.WithContext(ctx)
-	group.Go(func() error {
-		logger.Info().Msgf("starting batcher: batch duration %d seconds", settings.BatcherDurationSeconds)
-		logger.Info().Msgf("dis retry attempts: %d", settings.DISRetryLimit)
-		if err := proc.Batcher(gCtx, time.Duration(settings.BatcherDurationSeconds)*time.Second); err != nil {
-			return fmt.Errorf("batcher ended with error: %w", err)
-		}
-		return nil
-	})
-
 	group.Go(func() error {
 		for {
 			logger.Info().Msgf("starting consumer: %s", settings.TeslaTelemetryTopic)

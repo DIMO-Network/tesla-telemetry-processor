@@ -11,7 +11,7 @@ import (
 )
 
 type VinMap struct {
-	data          map[string][]VehicleInfos
+	data          map[string]*VehMetaData
 	devicesClient pb_devices.UserDeviceServiceClient
 	logger        *zerolog.Logger
 	mu            sync.RWMutex
@@ -21,22 +21,19 @@ func NewVinMap(devicesClient pb_devices.UserDeviceServiceClient, logger *zerolog
 	return &VinMap{
 		devicesClient: devicesClient,
 		logger:        logger,
-		data:          map[string][]VehicleInfos{},
+		data:          map[string]*VehMetaData{},
 	}
 }
 
-func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]VehicleInfos, error) {
+func (v *VinMap) AddOrFetch(ctx context.Context, vin string) (*VehMetaData, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
-	vehInfos, ok := v.data[vin]
+	veh, ok := v.data[vin]
 	if !ok {
 		v.logger.Debug().Msgf("vin %s not in mapping, fetching from user devices", vin)
 
-		// todo(ae): revisit this logic
-		// do we expect to get an array back from dev or will we just get
-		// any random token id associated with that vin?
-		// vin <-> tknID relationship might change if someone burns/ remints, etc.
+		// todo(ae): update to call tesla oracle
 		userDevice, err := v.devicesClient.GetUserDeviceByVIN(
 			ctx, &pb_devices.GetUserDeviceByVINRequest{
 				Vin: vin,
@@ -56,13 +53,13 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) ([]VehicleInfos, er
 			return nil, err
 		}
 
-		vehInfos = append(vehInfos, VehicleInfos{
+		veh = &VehMetaData{
 			vehicleTknID:   *userDevice.TokenId,
 			walletChildNum: userDevice.SyntheticDevice.WalletChildNumberId,
 			synDevTknID:    userDevice.SyntheticDevice.TokenId,
-		})
-		v.data[vin] = vehInfos
+		}
+		v.data[vin] = veh
 	}
 
-	return vehInfos, nil
+	return veh, nil
 }
