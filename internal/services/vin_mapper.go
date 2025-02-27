@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -43,14 +42,16 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) (*VehMetaData, erro
 			return nil, err
 		}
 
+		if !userDevice.VinConfirmed {
+			return nil, fmt.Errorf("unconfirmed vin: %s", vin)
+		}
+
 		if userDevice.TokenId == nil {
-			err := fmt.Errorf("vehicle not minted")
-			return nil, err
+			return nil, fmt.Errorf("vehicle not minted for vin: %s", vin)
 		}
 
 		if userDevice.SyntheticDevice == nil {
-			err := errors.New("synthetic device not minted")
-			return nil, err
+			return nil, fmt.Errorf("synthetic device not minted for vin: %s", vin)
 		}
 
 		veh = &VehMetaData{
