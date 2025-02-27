@@ -24,20 +24,17 @@ var TotalWindowProcessingDuration = promauto.NewHistogramVec(
 	[]string{"status"},
 )
 
-// var TotalBatchesToSend = promauto.NewHistogram(
-// 	prometheus.HistogramOpts{
-// 		Namespace: "tesla_telemetry_processor",
-// 		Subsystem: "tesla",
-// 		Name:      "total_number_of_batches",
-// 		Buckets:   []float64{10, 25, 100, 6, 10, 25, 50, 100, 250, 500},
-// 	},
-// )
+var TotalBatchesToSend = promauto.NewCounter(
+	prometheus.CounterOpts{
+		Namespace: "tesla_telemetry_processor",
+		Subsystem: "tesla",
+		Name:      "total_number_of_batches",
+	},
+)
 
-// var BatchSize = promauto.NewHistogram(
-// 	prometheus.HistogramOpts{
-// 		Namespace: "tesla_telemetry_processor",
-// 		Subsystem: "tesla",
-// 		Name:      "batch_size",
-// 		Buckets:   []float64{0, 1, 3, 6, 10, 25, 50, 100, 250, 500},
-// 	},
-// )
+var BatchSize = promauto.NewCounter(
+	prometheus.CounterOpts{
+		Namespace: "tesla_telemetry_processor",
+		Subsystem: "tesla",
+		Name:      "batch_size"},
+)
