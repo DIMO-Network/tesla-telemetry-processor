@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/DIMO-Network/tesla-telemetry-processor/internal/metrics"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog"
 )
 
@@ -57,6 +59,9 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 }
 
 func (d *DISClient) Send(ctx context.Context, data []byte) error {
+	timer := prometheus.NewTimer(metrics.BatchRequestDuration)
+	defer timer.ObserveDuration()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.host.String(), bytes.NewBuffer(data))
 	if err != nil {
 		return err
