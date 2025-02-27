@@ -3,8 +3,8 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/DIMO-Network/model-garage/pkg/cloudevent"
@@ -25,20 +25,26 @@ type VehMetaData struct {
 	walletChildNum uint64
 	synDevTknID    uint64
 	data           []byte
-	updateOffset   func()
 }
 
 type Batcher struct {
-	data                   map[uint64]cloudevent.CloudEvent[ceData]
-	disClient              *DISClient
-	swalletClient          pb_swallet.SyntheticWalletClient
-	vehicleContract        common.Address
-	synthDeviceContract    common.Address
-	teslaConnectionAddr    string
-	chainID                int
-	batcherDurationSeconds int
-	logger                 *zerolog.Logger
-	mu                     sync.RWMutex
+	batchByTokenID      map[uint64]batch
+	disClient           *DISClient
+	swalletClient       pb_swallet.SyntheticWalletClient
+	vehicleContract     common.Address
+	synthDeviceContract common.Address
+	teslaConnectionAddr string
+	chainID             int
+	logger              *zerolog.Logger
+}
+
+type batch struct {
+	cloudEvent     cloudevent.CloudEvent[ceData]
+	walletChildNum uint64
+}
+
+type ceData struct {
+	Payloads [][]byte `json:"payloads"`
 }
 
 func NewBatcher(
@@ -48,95 +54,57 @@ func NewBatcher(
 	synthDeviceContract common.Address,
 	teslaConnectionAddr string,
 	chainID int,
-	batcherDurationSeconds int,
 	logger *zerolog.Logger,
 ) *Batcher {
 	return &Batcher{
-		data:                   map[uint64]cloudevent.CloudEvent[ceData]{},
-		disClient:              disClient,
-		swalletClient:          swalletClient,
-		vehicleContract:        vehicleContract,
-		synthDeviceContract:    synthDeviceContract,
-		teslaConnectionAddr:    teslaConnectionAddr,
-		chainID:                chainID,
-		batcherDurationSeconds: batcherDurationSeconds,
-		logger:                 logger,
+		batchByTokenID:      map[uint64]batch{},
+		disClient:           disClient,
+		swalletClient:       swalletClient,
+		vehicleContract:     vehicleContract,
+		synthDeviceContract: synthDeviceContract,
+		teslaConnectionAddr: teslaConnectionAddr,
+		chainID:             chainID,
+		logger:              logger,
 	}
-}
-
-func (b *Batcher) generateCEData(ctx context.Context, vehTknID uint64, payload VehMetaData) cloudevent.CloudEvent[ceData] {
-	vDID := cloudevent.NFTDID{
-		ChainID:         uint64(b.chainID),
-		ContractAddress: b.vehicleContract,
-		TokenID:         uint32(payload.vehicleTknID),
-	}
-
-	sdDID := cloudevent.NFTDID{
-		ChainID:         uint64(b.chainID),
-		ContractAddress: b.synthDeviceContract,
-		TokenID:         uint32(payload.synDevTknID),
-	}
-
-	return cloudevent.CloudEvent[ceData]{
-		CloudEventHeader: cloudevent.CloudEventHeader{
-			ID:          ksuid.New().String(),
-			Source:      b.teslaConnectionAddr,
-			Producer:    sdDID.String(),
-			Subject:     vDID.String(),
-			Time:        time.Now(),
-			Type:        cloudevent.TypeStatus,
-			DataVersion: FleetTelemetryDataVersion,
-		},
-	}
-
 }
 
 func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	vals, ok := b.data[vehTknID]
+	event, ok := b.batchByTokenID[vehTknID]
 	if !ok {
-		vals = b.generateCEData(ctx, vehTknID, payload)
-		vals.Data.walletChildNum = payload.walletChildNum
-		vals.Data.batchTimer = time.AfterFunc(time.Duration(b.batcherDurationSeconds)*time.Second, func() {
-			b.SendVehicleData(ctx, vehTknID)
-		})
+		event = b.generateCloudEvent(payload)
+		event.walletChildNum = payload.walletChildNum
 	}
 
-	vals.Data.Payloads = append(vals.Data.Payloads, payload.data)
-	vals.Data.UpdateOffset = payload.updateOffset
-	b.data[vehTknID] = vals
+	event.cloudEvent.Data.Payloads = append(event.cloudEvent.Data.Payloads, payload.data)
+	b.batchByTokenID[vehTknID] = event
 }
 
-func (b *Batcher) SendVehicleData(ctx context.Context, vehTknID uint64) {
-	b.mu.Lock()
-
-	batchedData, ok := b.data[vehTknID]
-	if !ok {
-		b.logger.Info().Msgf("no data to send for vehicle %d", vehTknID)
-		b.mu.Unlock() // unlocking here so we don't leave this in a locked state!
-		return
+// SendData transmits data to DIS, returning the highest offset on the partition that has been successfully sent
+func (b *Batcher) SendData(ctx context.Context) error {
+	if len(b.batchByTokenID) == 0 {
+		b.logger.Debug().Msg("no data to send")
+		return nil
 	}
 
-	delete(b.data, vehTknID)
-	b.mu.Unlock() // unlocking here so we can keep batching new statuses while signing/ sending
+	var errs error // send whatever we can to dis
+	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
+		err := b.signAndSendStatus(ctx, batchedCloudEvent)
+		if err != nil {
+			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
+			errs = errors.Join(errs, fmt.Errorf("failed signing and sending status for %s: %w", batchedCloudEvent.cloudEvent.Subject, err))
+			continue
+		}
 
-	b.logger.Debug().Msgf("sending %d payloads from token id %d", len(batchedData.Data.Payloads), vehTknID)
-	err := b.signAndSendStatus(ctx, batchedData)
-	if err != nil {
-		b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedData.Subject)
-		return // messages are not marked; will be redelivered
+		delete(b.batchByTokenID, vehTknID)
 	}
 
-	batchedData.Data.UpdateOffset()
-
+	return errs
 }
 
-func (b *Batcher) signAndSendStatus(ctx context.Context, data cloudevent.CloudEvent[ceData]) error {
+func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {
 	b.logger.Info().Msg("sending status to dis")
 
-	bts, err := b.signPayload(ctx, data)
+	bts, err := b.signPayload(ctx, batch)
 	if err != nil {
 		return err
 	}
@@ -148,22 +116,22 @@ func (b *Batcher) signAndSendStatus(ctx context.Context, data cloudevent.CloudEv
 	return nil
 }
 
-func (b *Batcher) signPayload(ctx context.Context, data cloudevent.CloudEvent[ceData]) ([]byte, error) {
-	dataBytes, err := json.Marshal(data.Data)
+func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) {
+	dataBytes, err := json.Marshal(batch.cloudEvent.Data)
 	if err != nil {
 		return nil, err
 	}
 
 	keccak256Hash := crypto.Keccak256(dataBytes)
 	signedResp, err := b.swalletClient.SignHash(ctx, &pb_swallet.SignHashRequest{
-		ChildNumber: uint32(data.Data.walletChildNum),
+		ChildNumber: uint32(batch.walletChildNum),
 		Hash:        keccak256Hash,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to sign the batched status update for syntheticDevice: %d: %w", data.Data.walletChildNum, err)
+		return nil, fmt.Errorf("failed to sign the batched status update for syntheticDevice: %d: %w", batch.walletChildNum, err)
 	}
 
-	header := data.CloudEventHeader
+	header := batch.cloudEvent.CloudEventHeader
 	header.Extras = map[string]any{
 		"signature": hexutil.Encode(signedResp.Signature),
 	}
@@ -176,11 +144,31 @@ func (b *Batcher) signPayload(ctx context.Context, data cloudevent.CloudEvent[ce
 	return json.Marshal(event)
 }
 
-func (b *Batcher) StopAllTimers() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	for _, batcher := range b.data {
-		batcher.Data.batchTimer.Stop()
+func (b *Batcher) generateCloudEvent(payload VehMetaData) batch {
+	vDID := cloudevent.NFTDID{
+		ChainID:         uint64(b.chainID),
+		ContractAddress: b.vehicleContract,
+		TokenID:         uint32(payload.vehicleTknID),
 	}
+
+	sdDID := cloudevent.NFTDID{
+		ChainID:         uint64(b.chainID),
+		ContractAddress: b.synthDeviceContract,
+		TokenID:         uint32(payload.synDevTknID),
+	}
+
+	return batch{
+		cloudEvent: cloudevent.CloudEvent[ceData]{
+			CloudEventHeader: cloudevent.CloudEventHeader{
+				ID:          ksuid.New().String(),
+				Source:      b.teslaConnectionAddr,
+				Producer:    sdDID.String(),
+				Subject:     vDID.String(),
+				Time:        time.Now(),
+				Type:        cloudevent.TypeStatus,
+				DataVersion: FleetTelemetryDataVersion,
+			},
+		},
+	}
+
 }

@@ -11,6 +11,7 @@ type Processor struct {
 	batcher             *Batcher
 	vinMap              *VinMap
 	teslaTelemetryTopic string
+	waitFor             time.Duration
 	logger              *zerolog.Logger
 }
 
@@ -18,25 +19,33 @@ func NewProcessor(
 	batcher *Batcher,
 	vinMap *VinMap,
 	teslaTelemetryTopic string,
+	batcherDurationSeconds int,
 	logger *zerolog.Logger) *Processor {
 	return &Processor{
 		batcher:             batcher,
 		vinMap:              vinMap,
 		teslaTelemetryTopic: teslaTelemetryTopic,
+		waitFor:             time.Duration(batcherDurationSeconds) * time.Second,
 		logger:              logger,
 	}
-}
-
-type ceData struct {
-	Payloads       [][]byte    `json:"payloads"`
-	UpdateOffset   func()      `json:"-"`
-	walletChildNum uint64      `json:"-"`
-	batchTimer     *time.Timer `json:"-"`
 }
 
 func (p Processor) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
 func (p Processor) Cleanup(_ sarama.ConsumerGroupSession) error { return nil }
 func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
+	batcher := Batcher{
+		batchByTokenID:      map[uint64]batch{},
+		disClient:           p.batcher.disClient,
+		swalletClient:       p.batcher.swalletClient,
+		vehicleContract:     p.batcher.vehicleContract,
+		synthDeviceContract: p.batcher.synthDeviceContract,
+		teslaConnectionAddr: p.batcher.teslaConnectionAddr,
+		chainID:             p.batcher.chainID,
+		logger:              p.batcher.logger,
+	}
+
+	ticker := time.NewTicker(p.waitFor)
+	var lastOff int64 = -1
 	for {
 		select {
 		case <-session.Context().Done():
@@ -63,7 +72,7 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			case <-session.Context().Done():
 				return nil
 			default:
-				p.batcher.Add(
+				batcher.Add(
 					session.Context(),
 					veh.vehicleTknID,
 					VehMetaData{
@@ -71,12 +80,20 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 						walletChildNum: veh.walletChildNum,
 						synDevTknID:    veh.synDevTknID,
 						data:           msg.Value,
-						updateOffset: func() {
-							session.MarkOffset(p.teslaTelemetryTopic, msg.Partition, msg.Offset+1, "")
-						},
 					})
 			}
+			lastOff = msg.Offset
+		case <-ticker.C:
+			err := batcher.SendData(session.Context())
+			if err != nil {
+				p.logger.Err(err).Msg("failed to send messages to DIS")
+				continue
+			}
 
+			if lastOff != -1 {
+				session.MarkOffset(claim.Topic(), claim.Partition(), lastOff+1, "")
+
+			}
 		}
 	}
 }

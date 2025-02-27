@@ -33,8 +33,7 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) (*VehMetaData, erro
 	if !ok {
 		v.logger.Debug().Msgf("vin %s not in mapping, fetching from user devices", vin)
 
-		// todo(ae): revisit this logic
-		// vin <-> tknID relationship might change if someone burns/ remints, etc.
+		// todo(ae): update to call tesla oracle
 		userDevice, err := v.devicesClient.GetUserDeviceByVIN(
 			ctx, &pb_devices.GetUserDeviceByVINRequest{
 				Vin: vin,
