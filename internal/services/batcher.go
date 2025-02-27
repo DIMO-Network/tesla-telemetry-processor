@@ -25,7 +25,6 @@ type VehMetaData struct {
 	walletChildNum uint64
 	synDevTknID    uint64
 	data           []byte
-	offset         int64
 }
 
 type Batcher struct {
@@ -78,7 +77,6 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 	}
 
 	event.cloudEvent.Data.Payloads = append(event.cloudEvent.Data.Payloads, payload.data)
-	event.offset = append(event.offset, payload.offset)
 	b.batchByTokenID[vehTknID] = event
 }
 
@@ -89,19 +87,19 @@ func (b *Batcher) SendData(ctx context.Context) error {
 		return nil
 	}
 
-	var errs []error // send whatever we can to dis
+	var errs error // send whatever we can to dis
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
 		err := b.signAndSendStatus(ctx, batchedCloudEvent)
 		if err != nil {
 			b.logger.Err(err).Msgf("failed signing and sending status: %s", batchedCloudEvent.cloudEvent.Subject)
-			errs = append(errs, fmt.Errorf("failed signing and sending status for %s: %w", batchedCloudEvent.cloudEvent.Subject, err))
+			errs = errors.Join(errs, fmt.Errorf("failed signing and sending status for %s: %w", batchedCloudEvent.cloudEvent.Subject, err))
 			continue
 		}
 
 		delete(b.batchByTokenID, vehTknID)
 	}
 
-	return errors.Join(errs...)
+	return errs
 }
 
 func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {

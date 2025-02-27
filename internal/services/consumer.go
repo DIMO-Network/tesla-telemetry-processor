@@ -80,7 +80,6 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 						walletChildNum: veh.walletChildNum,
 						synDevTknID:    veh.synDevTknID,
 						data:           msg.Value,
-						offset:         msg.Offset,
 					})
 			}
 			lastOff = msg.Offset
