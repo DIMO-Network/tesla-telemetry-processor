@@ -82,7 +82,6 @@ func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData)
 // SendData transmits data to DIS, returning the highest offset on the partition that has been successfully sent
 func (b *Batcher) SendData(ctx context.Context) error {
 	if len(b.batchByTokenID) == 0 {
-		b.logger.Debug().Msg("no data to send")
 		return nil
 	}
 
