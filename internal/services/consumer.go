@@ -3,6 +3,7 @@ package services
 import (
 	"time"
 
+	"github.com/DIMO-Network/tesla-telemetry-processor/internal/metrics"
 	"github.com/IBM/sarama"
 	"github.com/rs/zerolog"
 )
@@ -84,16 +85,18 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			}
 			lastOff = msg.Offset
 		case <-ticker.C:
+			start := time.Now()
 			err := batcher.SendData(session.Context())
 			if err != nil {
 				p.logger.Err(err).Msg("failed to send messages to DIS")
+				metrics.TotalWindowProcessingDuration.WithLabelValues("error").Observe(time.Since(start).Seconds())
 				continue
 			}
 
 			if lastOff != -1 {
 				session.MarkOffset(claim.Topic(), claim.Partition(), lastOff+1, "")
-
 			}
+			metrics.TotalWindowProcessingDuration.WithLabelValues("success").Observe(time.Since(start).Seconds())
 		}
 	}
 }
