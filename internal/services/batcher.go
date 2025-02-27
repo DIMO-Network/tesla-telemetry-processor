@@ -9,7 +9,6 @@ import (
 
 	"github.com/DIMO-Network/model-garage/pkg/cloudevent"
 	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
-	"github.com/DIMO-Network/tesla-telemetry-processor/internal/metrics"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -86,7 +85,7 @@ func (b *Batcher) SendData(ctx context.Context) error {
 		return nil
 	}
 
-	metrics.TotalBatchesToSend.Observe(float64(len(b.batchByTokenID)))
+	// metrics.TotalBatchesToSend.Observe(float64(len(b.batchByTokenID)))
 
 	var errs error // send whatever we can to dis
 	for vehTknID, batchedCloudEvent := range b.batchByTokenID {
@@ -119,7 +118,7 @@ func (b *Batcher) signAndSendStatus(ctx context.Context, batch batch) error {
 }
 
 func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) {
-	metrics.BatchSize.Observe(float64(len(batch.cloudEvent.Data.Payloads)))
+	// metrics.BatchSize.Observe(float64(len(batch.cloudEvent.Data.Payloads)))
 	dataBytes, err := json.Marshal(batch.cloudEvent.Data)
 	if err != nil {
 		return nil, err
