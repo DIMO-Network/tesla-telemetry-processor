@@ -41,7 +41,6 @@ type Batcher struct {
 type batch struct {
 	cloudEvent     cloudevent.CloudEvent[ceData]
 	walletChildNum uint64
-	offset         []int64
 }
 
 type ceData struct {
