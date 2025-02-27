@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: dimozone/tesla-telemetry-processor
   pullPolicy: IfNotPresent
-  tag: 51d6989
+  tag: 59948b7
 imagePullSecrets: []
 nameOverride: ''
 fullnameOverride: ''
