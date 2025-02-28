@@ -61,13 +61,12 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 func (d *DISClient) Send(ctx context.Context, data []byte) error {
 	timer := prometheus.NewTimer(metrics.BatchRequestDuration)
 	defer timer.ObserveDuration()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.host.String(), bytes.NewBuffer(data))
-	if err != nil {
-		return err
-	}
-
 	for i := range d.retry {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.host.String(), bytes.NewBuffer(data))
+		if err != nil {
+			return err
+		}
+
 		resp, err := d.client.Do(req)
 		if err != nil {
 			d.logger.Err(err).Int("retryAttempt", i).Msgf("failed to send http request to DIS. retrying in %d seconds", d.retryBackoffSeconds)
