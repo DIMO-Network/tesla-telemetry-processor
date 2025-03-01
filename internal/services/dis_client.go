@@ -49,7 +49,7 @@ func NewDISClient(teslaDISClientTLSCert, teslaDISClientTLSKey, disCACert, host s
 			Transport: &http.Transport{
 				TLSClientConfig: &teslaDISTLSConf,
 			},
-			Timeout: 5 * time.Second,
+			Timeout: 30 * time.Second,
 		},
 		retry:               retry,
 		retryBackoffSeconds: retryBackoffSeconds,
