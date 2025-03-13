@@ -38,3 +38,13 @@ var BatchSize = promauto.NewCounter(
 		Subsystem: "tesla",
 		Name:      "batch_size"},
 )
+
+var RequestCount = promauto.NewCounterVec(
+	prometheus.CounterOpts{
+		Namespace: "tesla_telemetry_processor",
+		Subsystem: "tesla",
+		Name:      "dis_request_count",
+		Help:      "The total number of DIS requests",
+	},
+	[]string{"status"},
+)

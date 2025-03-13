@@ -75,6 +75,7 @@ func (d *DISClient) Send(ctx context.Context, data []byte) error {
 		}
 
 		if resp.StatusCode == http.StatusOK {
+			metrics.RequestCount.With(prometheus.Labels{"status": "Success"}).Inc()
 			return nil
 		}
 
