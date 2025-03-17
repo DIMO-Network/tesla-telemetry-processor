@@ -28,6 +28,7 @@ env:
   KAFKA_BROKERS: kafka-dev-dimo-kafka-kafka-brokers:9092
   TESLA_TELEMETRY_TOPIC: topic.device.integration.ingest.tesla_V
   TESLA_TELEMETRY_GROUP: topic.device.integration.ingest.tesla_V.group
+  DEVICES_GRPC_ADDR: devices-api-dev:8086
   TESLA_ORACLE_GRPC_ADDR: tesla-oracle-dev:8086
   SYNTHETIC_DEVICES_GRPC_ADDR: synthetic-wallet-instance-dev:8086
   TESLA_CONNECTION_ADDR: '0xc4035Fecb1cc906130423EF05f9C20977F643722'
