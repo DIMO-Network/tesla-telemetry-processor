@@ -10,7 +10,7 @@ type Settings struct {
 	TeslaTelemetryGroup string `yaml:"TESLA_TELEMETRY_GROUP"`
 	TeslaTelemetryTopic string `yaml:"TESLA_TELEMETRY_TOPIC"`
 
-	DevicesGRPCAddr          string `yaml:"DEVICES_GRPC_ADDR"`
+	TeslaOracleGRPCAddr      string `yaml:"TESLA_ORACLE_GRPC_ADDR"`
 	SyntheticDevicesGRPCAddr string `yaml:"SYNTHETIC_DEVICES_GRPC_ADDR"`
 
 	TeslaConnectionAddr   string `yaml:"TESLA_CONNECTION_ADDR"`

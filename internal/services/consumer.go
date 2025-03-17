@@ -75,12 +75,9 @@ func (p Processor) ConsumeClaim(session sarama.ConsumerGroupSession, claim saram
 			default:
 				batcher.Add(
 					session.Context(),
-					veh.vehicleTknID,
 					VehMetaData{
-						vehicleTknID:   veh.vehicleTknID,
-						walletChildNum: veh.walletChildNum,
-						synDevTknID:    veh.synDevTknID,
-						data:           msg.Value,
+						synthDevices: veh.synthDevices,
+						data:         msg.Value,
 					})
 			}
 			lastOff = msg.Offset

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"syscall"
 
-	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
 	"github.com/DIMO-Network/shared"
 	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
+	pb_oracle "github.com/DIMO-Network/tesla-oracle/pkg/grpc"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/services"
 	"github.com/IBM/sarama"
@@ -43,12 +43,12 @@ func main() {
 	}
 	zerolog.SetGlobalLevel(logLevel)
 
-	udConn, err := grpc.NewClient(settings.DevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	oracleConn, err := grpc.NewClient(settings.TeslaOracleGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		logger.Fatal().Err(err).Msgf("Failed to connect to user devices grpc endpoint %s.", settings.LogLevel)
 	}
 
-	udClient := pb_devices.NewUserDeviceServiceClient(udConn)
+	oracleClient := pb_oracle.NewTeslaOracleClient(oracleConn)
 
 	sdConn, err := grpc.NewClient(settings.SyntheticDevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -77,7 +77,7 @@ func main() {
 	}
 
 	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
-	vinMap := services.NewVinMap(udClient, &logger)
+	vinMap := services.NewVinMap(oracleClient, &logger)
 	proc := services.NewProcessor(batch, vinMap, settings.TeslaTelemetryTopic, settings.BatcherDurationSeconds, &logger)
 
 	group, gCtx := errgroup.WithContext(ctx)

@@ -5,22 +5,22 @@ import (
 	"fmt"
 	"sync"
 
-	pb_devices "github.com/DIMO-Network/devices-api/pkg/grpc"
+	pb_oracle "github.com/DIMO-Network/tesla-oracle/pkg/grpc"
 	"github.com/rs/zerolog"
 )
 
 type VinMap struct {
-	data          map[string]*VehMetaData
-	devicesClient pb_devices.UserDeviceServiceClient
-	logger        *zerolog.Logger
-	mu            sync.RWMutex
+	data        map[string]*VehMetaData
+	teslaOracle pb_oracle.TeslaOracleClient
+	logger      *zerolog.Logger
+	mu          sync.RWMutex
 }
 
-func NewVinMap(devicesClient pb_devices.UserDeviceServiceClient, logger *zerolog.Logger) *VinMap {
+func NewVinMap(teslaOracle pb_oracle.TeslaOracleClient, logger *zerolog.Logger) *VinMap {
 	return &VinMap{
-		devicesClient: devicesClient,
-		logger:        logger,
-		data:          map[string]*VehMetaData{},
+		teslaOracle: teslaOracle,
+		logger:      logger,
+		data:        map[string]*VehMetaData{},
 	}
 }
 
@@ -30,36 +30,30 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) (*VehMetaData, erro
 
 	veh, ok := v.data[vin]
 	if !ok {
-		v.logger.Debug().Msgf("vin %s not in mapping, fetching from user devices", vin)
+		v.logger.Debug().Msgf("vin %s not in mapping, fetching from tesla oracle", vin)
 
 		// todo(ae): update to call tesla oracle
-		userDevice, err := v.devicesClient.GetUserDeviceByVIN(
-			ctx, &pb_devices.GetUserDeviceByVINRequest{
+		resp, err := v.teslaOracle.GetSyntheticDevicesByVIN(
+			ctx, &pb_oracle.GetSyntheticDevicesByVINRequest{
 				Vin: vin,
 			},
 		)
+
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to fetch vin from tesla oracle: %w", err)
 		}
 
-		if !userDevice.VinConfirmed {
-			return nil, fmt.Errorf("unconfirmed vin: %s", vin)
+		var md VehMetaData
+		for _, sd := range resp.SyntheticDevices {
+			md.synthDevices = append(md.synthDevices, sdInfos{
+				vehicleTokenID: sd.VehicleTokenId,
+				walletChildNum: sd.WalletChildNum,
+				tokenID:        sd.TokenId,
+			})
 		}
 
-		if userDevice.TokenId == nil {
-			return nil, fmt.Errorf("vehicle not minted for vin: %s", vin)
-		}
-
-		if userDevice.SyntheticDevice == nil {
-			return nil, fmt.Errorf("synthetic device not minted for vin: %s", vin)
-		}
-
-		veh = &VehMetaData{
-			vehicleTknID:   *userDevice.TokenId,
-			walletChildNum: userDevice.SyntheticDevice.WalletChildNumberId,
-			synDevTknID:    userDevice.SyntheticDevice.TokenId,
-		}
-		v.data[vin] = veh
+		v.data[vin] = &md
+		return &md, nil
 	}
 
 	return veh, nil

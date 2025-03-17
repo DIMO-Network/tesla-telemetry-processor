@@ -22,10 +22,14 @@ const (
 )
 
 type VehMetaData struct {
-	vehicleTknID   uint64
+	synthDevices []sdInfos
+	data         []byte
+}
+
+type sdInfos struct {
+	tokenID        uint64
 	walletChildNum uint64
-	synDevTknID    uint64
-	data           []byte
+	vehicleTokenID uint64
 }
 
 type Batcher struct {
@@ -69,15 +73,17 @@ func NewBatcher(
 	}
 }
 
-func (b *Batcher) Add(ctx context.Context, vehTknID uint64, payload VehMetaData) {
-	event, ok := b.batchByTokenID[vehTknID]
-	if !ok {
-		event = b.generateCloudEvent(payload)
-		event.walletChildNum = payload.walletChildNum
-	}
+func (b *Batcher) Add(ctx context.Context, payload VehMetaData) {
+	for _, sd := range payload.synthDevices {
+		event, ok := b.batchByTokenID[sd.vehicleTokenID]
+		if !ok {
+			event = b.generateCloudEvent(sd.vehicleTokenID, sd.tokenID)
+			event.walletChildNum = sd.walletChildNum
+		}
 
-	event.cloudEvent.Data.Payloads = append(event.cloudEvent.Data.Payloads, payload.data)
-	b.batchByTokenID[vehTknID] = event
+		event.cloudEvent.Data.Payloads = append(event.cloudEvent.Data.Payloads, payload.data)
+		b.batchByTokenID[sd.vehicleTokenID] = event
+	}
 }
 
 // SendData transmits data to DIS, returning the highest offset on the partition that has been successfully sent
@@ -146,17 +152,17 @@ func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) 
 	return json.Marshal(event)
 }
 
-func (b *Batcher) generateCloudEvent(payload VehMetaData) batch {
+func (b *Batcher) generateCloudEvent(vehicleTokenID, synthDeviceTokenID uint64) batch {
 	vDID := cloudevent.NFTDID{
 		ChainID:         uint64(b.chainID),
 		ContractAddress: b.vehicleContract,
-		TokenID:         uint32(payload.vehicleTknID),
+		TokenID:         uint32(vehicleTokenID),
 	}
 
 	sdDID := cloudevent.NFTDID{
 		ChainID:         uint64(b.chainID),
 		ContractAddress: b.synthDeviceContract,
-		TokenID:         uint32(payload.synDevTknID),
+		TokenID:         uint32(synthDeviceTokenID),
 	}
 
 	return batch{
