@@ -32,13 +32,11 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) (*VehMetaData, erro
 	if !ok {
 		v.logger.Debug().Msgf("vin %s not in mapping, fetching from tesla oracle", vin)
 
-		// todo(ae): update to call tesla oracle
 		resp, err := v.teslaOracle.GetSyntheticDevicesByVIN(
 			ctx, &pb_oracle.GetSyntheticDevicesByVINRequest{
 				Vin: vin,
 			},
 		)
-
 		if err != nil {
 			return nil, fmt.Errorf("failed to fetch vin from tesla oracle: %w", err)
 		}
