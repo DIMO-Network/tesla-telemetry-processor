@@ -3,7 +3,6 @@ module github.com/DIMO-Network/tesla-telemetry-processor
 go 1.24.0
 
 require (
-	github.com/DIMO-Network/devices-api v1.32.44
 	github.com/DIMO-Network/model-garage v0.4.16
 	github.com/DIMO-Network/shared v0.12.9
 	github.com/DIMO-Network/synthetic-wallet-instance v0.0.0-20230601233541-6a4c8afb27d3

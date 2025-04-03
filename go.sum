@@ -1,5 +1,3 @@
-github.com/DIMO-Network/devices-api v1.32.44 h1:uacMjZ3ewmIRK/YA/DNWrZj7MpcqBq7C9l81QXxbU30=
-github.com/DIMO-Network/devices-api v1.32.44/go.mod h1:O1pUN7vi+25EgXfk/pgX4ew6zasUHMwDkbZUo77ydbA=
 github.com/DIMO-Network/model-garage v0.4.16 h1:ed56jHAtgywmztLjJVZSe6/Vz19RMqB4Og8bDqGBszE=
 github.com/DIMO-Network/model-garage v0.4.16/go.mod h1:N4Tm1X7fU2IewHDfLhmx5aQqOnbxrC4LuhPBZccc25s=
 github.com/DIMO-Network/shared v0.12.9 h1:I41R/d84WedhQERdT7Iu7Bq8OnmLLQormfQb9g+vl1M=
