@@ -3,7 +3,7 @@ module github.com/DIMO-Network/tesla-telemetry-processor
 go 1.24.0
 
 require (
-	github.com/DIMO-Network/model-garage v0.5.4
+	github.com/DIMO-Network/cloudevent v0.0.4
 	github.com/DIMO-Network/shared v0.12.10
 	github.com/DIMO-Network/synthetic-wallet-instance v0.0.0-20250307201349-3c2edd49e9e5
 	github.com/DIMO-Network/tesla-oracle v0.1.2
@@ -13,12 +13,11 @@ require (
 	github.com/prometheus/client_golang v1.21.1
 	github.com/rs/zerolog v1.34.0
 	github.com/segmentio/ksuid v1.0.4
-	golang.org/x/sync v0.12.0
+	golang.org/x/sync v0.13.0
 	google.golang.org/grpc v1.71.1
 )
 
 require (
-	github.com/DIMO-Network/cloudevent v0.0.4 // indirect
 	github.com/DIMO-Network/yaml v0.1.0 // indirect
 	github.com/andybalholm/brotli v1.1.1 // indirect
 	github.com/avast/retry-go/v4 v4.6.1 // indirect

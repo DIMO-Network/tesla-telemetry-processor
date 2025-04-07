@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/DIMO-Network/model-garage/pkg/cloudevent"
+	"github.com/DIMO-Network/cloudevent"
 	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/metrics"
 	"github.com/ethereum/go-ethereum/common"
