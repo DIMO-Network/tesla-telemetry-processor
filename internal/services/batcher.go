@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/DIMO-Network/cloudevent"
@@ -153,16 +154,16 @@ func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) 
 }
 
 func (b *Batcher) generateCloudEvent(vehicleTokenID, synthDeviceTokenID uint64) batch {
-	vDID := cloudevent.NFTDID{
+	vDID := cloudevent.ERC721DID{
 		ChainID:         uint64(b.chainID),
 		ContractAddress: b.vehicleContract,
-		TokenID:         uint32(vehicleTokenID),
+		TokenID:         new(big.Int).SetUint64(vehicleTokenID),
 	}
 
-	sdDID := cloudevent.NFTDID{
+	sdDID := cloudevent.ERC721DID{
 		ChainID:         uint64(b.chainID),
 		ContractAddress: b.synthDeviceContract,
-		TokenID:         uint32(synthDeviceTokenID),
+		TokenID:         new(big.Int).SetUint64(synthDeviceTokenID),
 	}
 
 	return batch{

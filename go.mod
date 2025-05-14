@@ -3,17 +3,17 @@ module github.com/DIMO-Network/tesla-telemetry-processor
 go 1.24.0
 
 require (
-	github.com/DIMO-Network/cloudevent v0.0.4
+	github.com/DIMO-Network/cloudevent v0.0.5-0.20250514184900-f8c602c72300
 	github.com/DIMO-Network/shared v0.12.10
 	github.com/DIMO-Network/synthetic-wallet-instance v0.0.0-20250307201349-3c2edd49e9e5
 	github.com/DIMO-Network/tesla-oracle v0.1.2
 	github.com/IBM/sarama v1.45.1
-	github.com/ethereum/go-ethereum v1.15.7
+	github.com/ethereum/go-ethereum v1.15.11
 	github.com/gofiber/fiber/v2 v2.52.6
 	github.com/prometheus/client_golang v1.21.1
 	github.com/rs/zerolog v1.34.0
 	github.com/segmentio/ksuid v1.0.4
-	golang.org/x/sync v0.13.0
+	golang.org/x/sync v0.14.0
 	google.golang.org/grpc v1.71.1
 )
 
@@ -62,10 +62,10 @@ require (
 	github.com/tidwall/sjson v1.2.5 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasthttp v1.60.0 // indirect
-	golang.org/x/crypto v0.36.0 // indirect
+	golang.org/x/crypto v0.38.0 // indirect
 	golang.org/x/net v0.38.0 // indirect
-	golang.org/x/sys v0.31.0 // indirect
-	golang.org/x/text v0.23.0 // indirect
+	golang.org/x/sys v0.33.0 // indirect
+	golang.org/x/text v0.25.0 // indirect
 	golang.org/x/time v0.11.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20250324211829-b45e905df463 // indirect
 	google.golang.org/protobuf v1.36.6 // indirect
