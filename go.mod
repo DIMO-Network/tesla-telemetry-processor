@@ -3,7 +3,7 @@ module github.com/DIMO-Network/tesla-telemetry-processor
 go 1.24.0
 
 require (
-	github.com/DIMO-Network/cloudevent v0.0.5-0.20250514184900-f8c602c72300
+	github.com/DIMO-Network/cloudevent v0.1.0
 	github.com/DIMO-Network/shared v0.12.10
 	github.com/DIMO-Network/synthetic-wallet-instance v0.0.0-20250307201349-3c2edd49e9e5
 	github.com/DIMO-Network/tesla-oracle v0.1.2
