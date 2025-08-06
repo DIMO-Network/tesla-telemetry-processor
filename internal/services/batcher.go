@@ -24,6 +24,7 @@ const (
 
 type VehMetaData struct {
 	synthDevices []sdInfos
+	lastRefresh  time.Time
 	data         []byte
 }
 
