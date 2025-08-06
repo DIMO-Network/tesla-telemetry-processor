@@ -26,4 +26,6 @@ type Settings struct {
 	ChainID           int            `yaml:"CHAIN_ID"`
 	VehicleContract   common.Address `yaml:"VEHICLE_CONTRACT"`
 	SyntheticContract common.Address `yaml:"SYNTHETIC_CONTRACT"`
+
+	MappingRefreshInterval string `yaml:"MAPPING_REFRESH_INTERVAL"`
 }
