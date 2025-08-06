@@ -32,7 +32,7 @@ func (v *VinMap) AddOrFetch(ctx context.Context, vin string) (*VehMetaData, erro
 	defer v.mu.Unlock()
 
 	veh, ok := v.data[vin]
-	if !ok || v.refreshInterval != 0 && time.Since(veh.lastRefresh) > v.refreshInterval {
+	if !ok || time.Since(veh.lastRefresh) > v.refreshInterval {
 		v.logger.Debug().Msgf("vin %s not in mapping, fetching from tesla oracle", vin)
 
 		resp, err := v.teslaOracle.GetSyntheticDevicesByVIN(

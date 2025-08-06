@@ -82,6 +82,9 @@ func main() {
 		logger.Fatal().Err(err).Msgf("Couldn't parse refresh duration setting %q.", settings.MappingRefreshInterval)
 	}
 
+	// TODO(elffjs): Fail if this is <= 0?
+	logger.Info().Msgf("Refreshing mappings after %s.", mapRefreshDur)
+
 	batch := services.NewBatcher(disClient, sdClient, settings.VehicleContract, settings.SyntheticContract, settings.TeslaConnectionAddr, settings.ChainID, &logger)
 	vinMap := services.NewVinMap(oracleClient, mapRefreshDur, &logger)
 	proc := services.NewProcessor(batch, vinMap, settings.TeslaTelemetryTopic, settings.BatcherDurationSeconds, &logger)
