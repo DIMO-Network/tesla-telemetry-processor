@@ -2,7 +2,7 @@ replicaCount: 3
 image:
   repository: dimozone/tesla-telemetry-processor
   pullPolicy: IfNotPresent
-  tag: 0.2.4
+  tag: 0.3.0
 env:
   LOG_LEVEL: info
   ENVIRONMENT: prod
