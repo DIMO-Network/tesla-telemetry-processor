@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/DIMO-Network/cloudevent"
-	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
+	"github.com/DIMO-Network/tesla-oracle/pkg/wallet"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/metrics"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -37,7 +37,7 @@ type sdInfos struct {
 type Batcher struct {
 	batchByTokenID      map[uint64]batch
 	disClient           *DISClient
-	swalletClient       pb_swallet.SyntheticWalletClient
+	swalletClient       wallet.SDWalletsAPI
 	vehicleContract     common.Address
 	synthDeviceContract common.Address
 	teslaConnectionAddr string
@@ -56,7 +56,7 @@ type ceData struct {
 
 func NewBatcher(
 	disClient *DISClient,
-	swalletClient pb_swallet.SyntheticWalletClient,
+	swalletClient wallet.SDWalletsAPI,
 	vehicleContract common.Address,
 	synthDeviceContract common.Address,
 	teslaConnectionAddr string,
@@ -133,17 +133,14 @@ func (b *Batcher) signPayload(ctx context.Context, batch batch) ([]byte, error) 
 	}
 
 	keccak256Hash := crypto.Keccak256(dataBytes)
-	signedResp, err := b.swalletClient.SignHash(ctx, &pb_swallet.SignHashRequest{
-		ChildNumber: uint32(batch.walletChildNum),
-		Hash:        keccak256Hash,
-	})
+	sig, err := b.swalletClient.SignHash(ctx, keccak256Hash, uint32(batch.walletChildNum))
 	if err != nil {
 		return nil, fmt.Errorf("failed to sign the batched status update for syntheticDevice: %d: %w", batch.walletChildNum, err)
 	}
 
 	header := batch.cloudEvent.CloudEventHeader
 	header.Extras = map[string]any{
-		"signature": hexutil.Encode(signedResp.Signature),
+		"signature": hexutil.Encode(sig),
 	}
 
 	event := cloudevent.CloudEvent[json.RawMessage]{

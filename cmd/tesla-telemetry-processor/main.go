@@ -9,9 +9,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DIMO-Network/shared"
-	pb_swallet "github.com/DIMO-Network/synthetic-wallet-instance/pkg/grpc"
+	"github.com/DIMO-Network/shared/pkg/settings"
 	pb_oracle "github.com/DIMO-Network/tesla-oracle/pkg/grpc"
+	"github.com/DIMO-Network/tesla-oracle/pkg/wallet"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/config"
 	"github.com/DIMO-Network/tesla-telemetry-processor/internal/services"
 	"github.com/IBM/sarama"
@@ -33,7 +33,7 @@ func main() {
 		Str("app", "tesla-telemetry-processor").
 		Logger()
 
-	settings, err := shared.LoadConfig[config.Settings]("settings.yaml")
+	settings, err := settings.LoadConfig[config.Settings]("settings.yaml")
 	if err != nil {
 		logger.Fatal().Err(err).Msg("Error loading settings.")
 	}
@@ -51,12 +51,7 @@ func main() {
 
 	oracleClient := pb_oracle.NewTeslaOracleClient(oracleConn)
 
-	sdConn, err := grpc.NewClient(settings.SyntheticDevicesGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		logger.Fatal().Err(err).Msgf("Failed to connect to user devices grpc endpoint %s.", settings.LogLevel)
-	}
-
-	sdClient := pb_swallet.NewSyntheticWalletClient(sdConn)
+	sdClient := wallet.NewSDWalletsService(logger, settings.SDWalletsSeed)
 
 	disClient, err := services.NewDISClient(settings.TeslaDISClientTLSCert, settings.TeslaDISClientTLSKey, settings.DISCACert, settings.DISHost, settings.RetryBackoffSeconds, settings.DISRetryLimit, &logger)
 	if err != nil {

@@ -28,4 +28,5 @@ type Settings struct {
 	SyntheticContract common.Address `yaml:"SYNTHETIC_CONTRACT"`
 
 	MappingRefreshInterval string `yaml:"MAPPING_REFRESH_INTERVAL"`
+	SDWalletsSeed          string `yaml:"SD_WALLETS_SEED"`
 }
