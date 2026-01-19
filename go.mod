@@ -5,7 +5,7 @@ go 1.24.0
 require (
 	github.com/DIMO-Network/cloudevent v0.1.3
 	github.com/DIMO-Network/shared v1.0.7
-	github.com/DIMO-Network/tesla-oracle v0.4.34
+	github.com/DIMO-Network/tesla-oracle v0.4.35
 	github.com/IBM/sarama v1.45.1
 	github.com/ethereum/go-ethereum v1.16.8
 	github.com/gofiber/fiber/v2 v2.52.9
