@@ -8,7 +8,7 @@ require (
 	github.com/DIMO-Network/tesla-oracle v0.4.35
 	github.com/IBM/sarama v1.45.1
 	github.com/ethereum/go-ethereum v1.16.8
-	github.com/gofiber/fiber/v2 v2.52.9
+	github.com/gofiber/fiber/v2 v2.52.13
 	github.com/prometheus/client_golang v1.22.0
 	github.com/rs/zerolog v1.34.0
 	github.com/segmentio/ksuid v1.0.4
